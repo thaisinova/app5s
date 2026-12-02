@@ -540,6 +540,20 @@
         <button type="button" class="btn btn-outline" onclick="baixarPdfAtual()">⬇️ Baixar PDF</button>
       </div>
     </div>
+    <!-- ===== ENVIAR POR E-MAIL ===== -->
+    <div class="modal-overlay" id="modalEmail">
+      <div class="modal">
+        <button class="modal-close" onclick="closeModal('modalEmail')" aria-label="Fechar">✕</button>
+        <div class="modal-title">📧 Enviar relatório por e-mail</div>
+        <div style="font-size:14px;margin-bottom:6px"><b id="emailAudNome"></b></div>
+        <div style="font-size:13px;color:var(--text-light);margin-bottom:12px">Responsável da área: <span id="emailDestino"></span></div>
+        <div id="emailAvisoTeste" style="display:none;background:#fff3e0;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12px;color:#e65100">Modo Teste ligado: só é possível enviar para você.</div>
+        <div id="emailSemDestino" style="display:none;font-size:13px;color:#c62828;margin-bottom:10px">Este subsetor não tem e-mail cadastrado. Avise a administradora.</div>
+        <button type="button" class="btn" id="btnEmailResp" onclick="executarEnvioEmail('resp')">📨 Enviar ao responsável da área</button>
+        <button type="button" class="btn btn-outline" id="btnEmailTeste" onclick="executarEnvioEmail('teste')">🧪 Enviar só para mim (teste)</button>
+        <div style="font-size:11px;color:var(--text-light);text-align:center;margin-top:6px">Para ver o relatório sem enviar, use o 📄 na lista.</div>
+      </div>
+    </div>
     <!-- ===== CALCULADORA PONTUAÇÃO ===== -->
   <div class="modal-overlay" id="modalCalculadora">
     <div class="modal">
@@ -2013,6 +2027,16 @@ async function salvarPergunta() {
   }
 }
 
+// Devolve um texto com o que falta responder ('' se estiver tudo respondido). "NA" conta como respondida.
+function textoFaltaResponder(perguntas) {
+  const sem = perguntas.filter(p => !(p.pontuacao?.Value || p.pontuacao));
+  if (!sem.length) return '';
+  const por = {};
+  sem.forEach(p => { const k = (p.identificacao || 'Sem senso').replace('Café - ', ''); por[k] = (por[k] || 0) + 1; });
+  const det = Object.entries(por).map(([k, n]) => `${k}: ${n}`).join(' · ');
+  return `Faltam responder ${sem.length} pergunta(s) (${det}).\n\nResponda todas as perguntas (use "NA" se não se aplica) antes de marcar a auditoria como Concluída.`;
+}
+
 async function salvarAuditoria() {
   if (!currentAuditoria) return;
   showLoading(true);
@@ -2024,6 +2048,10 @@ async function salvarAuditoria() {
     const setor = currentAuditoria.setor;
     let novoStatus = document.getElementById('raStatus').value;
     const semResposta = perguntas.filter(p => !(p.pontuacao?.Value || p.pontuacao)).length;
+    if (novoStatus === 'Concluída' && semResposta > 0) {
+      alert(textoFaltaResponder(perguntas));
+      return;   // nada é gravado; as respostas já dadas continuam salvas
+    }
     if (novoStatus !== 'Concluída' && perguntas.length && semResposta === 0) {
       if (confirm('Todas as perguntas foram respondidas.\n\nMarcar esta auditoria como Concluída?\n(Assim o relatório em PDF e o envio por e-mail ficam liberados.)')) {
         novoStatus = 'Concluída';
@@ -2369,6 +2397,7 @@ function linhasContaRelatorio(R) {
     if (p.totAC > 0) out.push(`Áreas comuns: ${p.confAC} × 6 ÷ ${p.totAC} = ${f1(p.ptsAC)} pontos`);
     else out.push('Áreas comuns: ainda sem auditoria neste mês');
     if (p.completo) out.push(`Total: ${f1(p.ptsSensos)} + ${f1(p.ptsAC)} = ${f1(p.total)} ≈ ${p.totalArred} pontos`);
+    else out.push(`Total parcial: ${f1(p.ptsSensos)} + ${f1(p.ptsAC)} = ${f1(p.total)} ≈ ${p.totalArred} pontos (faltam áreas comuns)`);
   }
   return out;
 }
@@ -2403,22 +2432,22 @@ function gerarDocPdf(R) {
 
   // ---- Quadro da pontuação ----
   let esq, dir;
-  if (R.tipo === 'setor' && pts.completo) {
+  if (R.tipo === 'setor') {
+    const parcial = !pts.completo;
     const ok = pts.totalArred >= META_PONTOS;
-    esq = [{ text: 'PONTUAÇÃO TOTAL', fontSize: 8, bold: true, color: GRAY },
-           { text: [{ text: String(pts.totalArred), fontSize: 36, bold: true, color: corNota(pts.totalArred) }, { text: '  de 20 pontos', fontSize: 12, color: GRAY }] }];
-    dir = [{ text: `Sensos da área: ${f1(pts.ptsSensos)} de 14 pontos`, fontSize: 10 },
-           { text: `Áreas comuns: ${f1(pts.ptsAC)} de 6 pontos`, fontSize: 10, margin: [0, 2, 0, 0] },
-           { text: ok ? `Meta de ${META_PONTOS} pontos atingida` : `Abaixo da meta de ${META_PONTOS} pontos`, fontSize: 10, bold: true, color: ok ? VERDE : VERM, margin: [0, 6, 0, 0] }];
-  } else if (R.tipo === 'setor') {
+    const corTotal = parcial ? '#555555' : corNota(pts.totalArred);
     const motivos = [];
     if (!R.areas.length) motivos.push('Este subsetor não tem áreas comuns vinculadas no cadastro.');
     if (pts.faltam.length) motivos.push(`Falta a auditoria de: ${pts.faltam.join(', ')}.`);
     if (pts.labFalta) motivos.push('Falta a auditoria do Laboratório P&D, cujas perguntas somam com as da área.');
-    esq = [{ text: 'PONTUAÇÃO DOS SENSOS DA ÁREA', fontSize: 8, bold: true, color: GRAY },
-           { text: [{ text: f1(pts.ptsSensos), fontSize: 30, bold: true, color: '#222222' }, { text: '  de 14 pontos', fontSize: 12, color: GRAY }] }];
-    dir = [{ text: 'A pontuação total (de 20 pontos) ainda não pode ser calculada.', fontSize: 10, bold: true, color: LARANJA },
-           ...motivos.map(m => ({ text: m, fontSize: 9, color: LARANJA, margin: [0, 3, 0, 0] }))];
+    esq = [{ text: parcial ? 'PONTUAÇÃO TOTAL (PARCIAL)' : 'PONTUAÇÃO TOTAL', fontSize: 8, bold: true, color: GRAY },
+           { text: [{ text: String(pts.totalArred), fontSize: 36, bold: true, color: corTotal }, { text: '  de 20 pontos', fontSize: 12, color: GRAY }] }];
+    dir = [{ text: `Sensos da área: ${f1(pts.ptsSensos)} de 14 pontos`, fontSize: 10 },
+           { text: pts.totAC > 0 ? `Áreas comuns: ${f1(pts.ptsAC)} de 6 pontos` : 'Áreas comuns: pendente (até 6 pontos)', fontSize: 10, margin: [0, 2, 0, 0] },
+           parcial
+             ? { stack: [{ text: 'Pontuação parcial: ainda não considera todas as áreas comuns.', fontSize: 9, bold: true, color: LARANJA, margin: [0, 6, 0, 0] },
+                         ...motivos.map(m => ({ text: m, fontSize: 9, color: LARANJA, margin: [0, 2, 0, 0] }))] }
+             : { text: ok ? `Meta de ${META_PONTOS} pontos atingida` : `Abaixo da meta de ${META_PONTOS} pontos`, fontSize: 10, bold: true, color: ok ? VERDE : VERM, margin: [0, 6, 0, 0] }];
   } else {
     const c = R.princ.c;
     esq = [{ text: R.tipo === 'comum' ? 'RESULTADO DA ÁREA COMUM' : 'RESULTADO DO LABORATÓRIO P&D', fontSize: 8, bold: true, color: GRAY },
@@ -2571,171 +2600,28 @@ function gerarDocPdf(R) {
   };
 }
 
-// ---------- E-mail (HTML) ----------
-function htmlRelatorio(R) {
-  const { aud, pts } = R;
+// ---------- E-mail (corpo curto; o relatório completo vai no PDF anexo) ----------
+function assuntoEmail(R, teste) {
+  const mesAno = (R.mesAno || '').split(' ');
+  const periodo = mesAno.length === 2 ? `${mesAno[0].toLowerCase()}/${mesAno[1]}` : (R.mesAno || '');
+  return `${teste ? '[TESTE] ' : ''}Resultado da Auditoria 5S | ${R.aud.setor} - ${R.aud.subsetor} | ${periodo}`;
+}
+
+function htmlEmailAuditoria(R, teste) {
   const h = escapeHtml;
-  const RED = '#B80000', GRAY = '#555555';
-  const VERDE = '#2e7d32', VERM = '#c62828', LARANJA = '#e65100';
-  const corNota = n => n >= META_PONTOS ? VERDE : n >= 14 ? '#e08a00' : VERM;
-  const statusCor = s => s === 'Conforme' ? VERDE : s === 'Não Conforme' ? VERM : '#888';
-  const td = 'padding:7px 10px;border-bottom:1px solid #eee;font-size:13px';
-  const thh = 'padding:8px 10px;background:#404040;color:#fff;font-size:12px';
-
-  const barra = (frac, cor) => {
-    const p = Math.max(0, Math.min(100, Math.round(frac * 100)));
-    return `<table width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 4px"><tr>
-      ${p > 0 ? `<td width="${p}%" height="7" bgcolor="${cor}" style="font-size:0;line-height:0;border-radius:4px">&nbsp;</td>` : ''}
-      ${p < 100 ? `<td height="7" bgcolor="#e3e3e3" style="font-size:0;line-height:0">&nbsp;</td>` : ''}</tr></table>`;
-  };
-
-  // Quadro principal
-  let quadro = '';
-  if (R.tipo === 'setor' && pts.completo) {
-    const ok = pts.totalArred >= META_PONTOS;
-    quadro = `<table width="100%" cellpadding="0" cellspacing="0" style="background:#fafafa;border:1px solid #ddd;border-radius:6px"><tr>
-      <td style="padding:14px 18px;width:190px"><div style="font-size:11px;color:${GRAY};font-weight:bold">PONTUAÇÃO TOTAL</div>
-        <div><span style="font-size:38px;font-weight:bold;color:${corNota(pts.totalArred)}">${pts.totalArred}</span><span style="font-size:13px;color:${GRAY}"> de 20 pontos</span></div></td>
-      <td style="padding:14px 18px;font-size:13px;color:#333">Sensos da área: <b>${f1(pts.ptsSensos)}</b> de 14 pontos<br>Áreas comuns: <b>${f1(pts.ptsAC)}</b> de 6 pontos<br>
-        <b style="color:${ok ? VERDE : VERM}">${ok ? `Meta de ${META_PONTOS} pontos atingida` : `Abaixo da meta de ${META_PONTOS} pontos`}</b></td></tr></table>`;
-  } else if (R.tipo === 'setor') {
-    const motivos = [];
-    if (!R.areas.length) motivos.push('Este subsetor não tem áreas comuns vinculadas no cadastro.');
-    if (pts.faltam.length) motivos.push(`Falta a auditoria de: ${pts.faltam.join(', ')}.`);
-    if (pts.labFalta) motivos.push('Falta a auditoria do Laboratório P&D, cujas perguntas somam com as da área.');
-    quadro = `<table width="100%" cellpadding="0" cellspacing="0" style="background:#fafafa;border:1px solid #ddd;border-radius:6px"><tr>
-      <td style="padding:14px 18px;width:190px"><div style="font-size:11px;color:${GRAY};font-weight:bold">PONTUAÇÃO DOS SENSOS DA ÁREA</div>
-        <div><span style="font-size:32px;font-weight:bold;color:#222">${f1(pts.ptsSensos)}</span><span style="font-size:13px;color:${GRAY}"> de 14 pontos</span></div></td>
-      <td style="padding:14px 18px;font-size:13px;color:${LARANJA}"><b>A pontuação total (de 20 pontos) ainda não pode ser calculada.</b>${motivos.map(m => `<br>${h(m)}`).join('')}</td></tr></table>`;
-  } else {
-    const c = R.princ.c;
-    quadro = `<table width="100%" cellpadding="0" cellspacing="0" style="background:#fafafa;border:1px solid #ddd;border-radius:6px"><tr>
-      <td style="padding:14px 18px;width:190px"><div style="font-size:11px;color:${GRAY};font-weight:bold">${R.tipo === 'comum' ? 'RESULTADO DA ÁREA COMUM' : 'RESULTADO DO LABORATÓRIO P&amp;D'}</div>
-        <div><span style="font-size:32px;font-weight:bold;color:#222">${c.conf}</span><span style="font-size:13px;color:${GRAY}"> conformes de ${c.total}</span></div></td>
-      <td style="padding:14px 18px;font-size:13px;color:#333">${R.tipo === 'comum'
-        ? `Esta área não tem pontuação própria: ela entra com até 6 pontos (30%) na pontuação dos setores vinculados.${R.vinculados.length ? `<br><span style="color:${GRAY}">Setores: ${h(R.vinculados.join(', '))}.</span>` : ''}`
-        : `As perguntas do laboratório são somadas às dos subsetores P&amp;D com laboratório, dentro dos 14 pontos dos Sensos.${R.vinculados.length ? `<br><span style="color:${GRAY}">Subsetores: ${h(R.vinculados.join(', '))}.</span>` : ''}`}</td></tr></table>`;
-  }
-
-  // Cartões
-  let cartoes = '';
-  if (R.tipo === 'setor') {
-    const subS = `${pts.confS} conformes de ${pts.totS} perguntas` + (R.cLab ? ` (inclui ${R.cLab.total} do Laboratório P&D)` : '');
-    const subA = pts.totAC > 0 ? `${pts.confAC} conformes de ${pts.totAC} perguntas` + (pts.faltam.length ? ` (parcial: falta ${pts.faltam.join(', ')})` : '') : 'Sem áreas comuns auditadas neste mês';
-    const cart = (tit, val, max, frac, sub, cor) => `<td width="49%" valign="top" style="background:#fafafa;border:1px solid #ddd;border-radius:6px;padding:12px 14px">
-      <div style="font-size:11px;color:${GRAY};font-weight:bold">${tit}</div>
-      <div style="margin-top:3px"><span style="font-size:22px;font-weight:bold;color:${cor}">${val}</span><span style="font-size:12px;color:${GRAY}"> de ${max} pontos</span></div>
-      ${barra(frac, cor)}<div style="font-size:11px;color:${GRAY}">${h(sub)}</div></td>`;
-    cartoes = `<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px"><tr>
-      ${cart('SENSOS DA ÁREA (70%)', f1(pts.ptsSensos), 14, pts.ptsSensos / 14, subS, RED)}<td width="2%"></td>
-      ${cart('ÁREAS COMUNS (30%)', pts.totAC > 0 ? f1(pts.ptsAC) : '—', 6, pts.ptsAC / 6, subA, pts.totAC > 0 ? RED : '#999')}</tr></table>`;
-  }
-
-  // Tabela única de resultado
-  const numTd = (v, cor, b) => `<td style="${td};text-align:center;color:${cor || '#222'};font-weight:${b ? 'bold' : 'normal'}">${v}</td>`;
-  const linhaR = (nome, t, c, n) => `<tr><td style="${td}">${h(nome)}</td>${numTd(t)}${numTd(c, VERDE, true)}${numTd(n, n > 0 ? VERM : '#999', n > 0)}</tr>`;
-  const bandaR = txt => `<tr><td colspan="4" style="padding:6px 10px;background:#f9e8e8;color:${RED};font-size:12px;font-weight:bold">${h(txt)}</td></tr>`;
-  const subR = (txt, t, c, n) => `<tr style="background:#efefef"><td style="${td};font-weight:bold">${h(txt)}</td>${numTd(t, '#222', true)}${numTd(c, VERDE, true)}${numTd(n, n > 0 ? VERM : '#888', true)}</tr>`;
-  const sensosR = (sensos, perguntas) => {
-    let t = 0, c = 0, n = 0, html = '';
-    sensos.forEach(s => {
-      const gr = perguntas.filter(p => p.identificacao === s);
-      if (!gr.length) return;
-      const cc = gr.filter(p => pontOf(p) === 'Conforme').length, nn = gr.filter(p => pontOf(p) === 'Não Conforme').length;
-      t += gr.length; c += cc; n += nn; html += linhaR(s.replace('Café - ', ''), gr.length, cc, nn);
-    });
-    return { html, t, c, n };
-  };
-  const b1 = sensosR(R.sensos, R.princ.perguntas);
-  let tab = bandaR(R.tipo === 'setor' ? `SENSOS DA ÁREA — ${aud.subsetor}` : `PERGUNTAS — ${aud.subsetor}`) + b1.html + subR('Subtotal', b1.t, b1.c, b1.n);
-  if (R.cLab) {
-    const b2 = sensosR(sensosDasPerguntas('', R.lab.perguntas), R.lab.perguntas);
-    tab += bandaR('LABORATÓRIO P&D (soma com a área)') + b2.html + subR('Subtotal do laboratório', b2.t, b2.c, b2.n)
-        + subR('TOTAL DOS SENSOS (área + laboratório)', pts.totS, pts.confS, b1.n + b2.n);
-  }
-  if (R.areas.length) {
-    tab += bandaR('ÁREAS COMUNS VINCULADAS');
-    R.areas.forEach(a => { tab += a.auditada ? linhaR(a.nome, a.c.total, a.c.conf, a.c.nc)
-      : `<tr><td style="${td}">${h(a.nome)}</td><td colspan="3" style="${td};text-align:center;color:${LARANJA}">Sem auditoria neste mês</td></tr>`; });
-    if (pts.totAC > 0) tab += subR('TOTAL DAS ÁREAS COMUNS', pts.totAC, pts.confAC, pts.ncAC);
-  }
-  const semResp = pts.semS + pts.semAC;
-  const tabela = `<div style="font-size:15px;font-weight:bold;color:${RED};margin:20px 0 8px">Resultado por Senso e por Área</div>
-    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed">
-      <colgroup><col><col width="70"><col width="90"><col width="110"></colgroup>
-      <thead><tr><th align="left" style="${thh}">Item</th><th style="${thh}">Total</th><th style="${thh}">Conformes</th><th style="${thh}">Não conformes</th></tr></thead>
-      <tbody>${tab}</tbody></table>
-    ${semResp > 0 ? `<div style="font-size:11px;color:${LARANJA};margin-top:4px"><i>Atenção: ${semResp} pergunta(s) estão como NA ou sem resposta e contam no total de perguntas.</i></div>` : ''}`;
-
-  // Como é calculado
-  const caixaCalc = R.tipo === 'setor' ? `
-    <div style="background:#fafafa;border:1px solid #ddd;border-radius:6px;padding:12px 16px;margin-top:16px;font-size:12px;color:#333;line-height:1.6">
-      <div style="font-size:14px;font-weight:bold;color:${RED};margin-bottom:4px">Como a pontuação é calculada</div>
-      A pontuação máxima é de 20 pontos: até 14 pontos (70%) vêm dos 5 Sensos da área e até 6 pontos (30%) vêm das Áreas Comuns vinculadas.<br>
-      <b>Pontos dos Sensos =</b> Conformes dos Sensos × 14 ÷ Total de perguntas dos Sensos<br>
-      <b>Pontos das Áreas Comuns =</b> Conformes das Áreas Comuns × 6 ÷ Total de perguntas das Áreas Comuns<br>
-      <b>Pontuação final =</b> Pontos dos Sensos + Pontos das Áreas Comuns (arredondada para o número inteiro mais próximo)<br>
-      ${R.usaLab ? `<span style="color:${GRAY}">Nos subsetores de P&amp;D com laboratório, as perguntas e as conformidades do Laboratório são somadas às da área antes da conta dos Sensos.</span><br>` : ''}
-      <div style="margin-top:6px"><b>Com os números desta auditoria:</b></div>
-      ${linhasContaRelatorio(R).map(l => `<div style="margin-left:10px">${h(l)}</div>`).join('')}
-    </div>` : `
-    <div style="background:#fafafa;border:1px solid #ddd;border-radius:6px;padding:12px 16px;margin-top:16px;font-size:12px;color:#333;line-height:1.6">
-      <div style="font-size:14px;font-weight:bold;color:${RED};margin-bottom:4px">Como a pontuação é calculada</div>
-      A pontuação máxima de um setor é de 20 pontos: até 14 pontos (70%) vêm dos 5 Sensos da área e até 6 pontos (30%) vêm das Áreas Comuns vinculadas.<br>
-      <b>Pontos das Áreas Comuns de um setor =</b> Conformes das Áreas Comuns vinculadas × 6 ÷ Total de perguntas dessas áreas
-    </div>`;
-
-  // Detalhamento
-  const linhasDet = (perguntas, comFotos) => perguntas.map(p => {
-    const st = pontOf(p);
-    const cs = [1, 2, 3, 4, 5].map(n => p[`descricao_constatacao${n}`]).filter(v => v && v.trim())
-      .map((v, i) => `<div style="margin-bottom:4px"><strong>${i + 1}ª:</strong> ${h(v)}</div>`).join('');
-    const fotos = comFotos && p._fotos && p._fotos.length
-      ? `<div style="margin-top:6px">${p._fotos.map(src => `<img src="${src}" width="110" style="margin:0 4px 4px 0;border-radius:6px;border:1px solid #ddd">`).join('')}</div>` : '';
-    const bg = st === 'Não Conforme' ? ' background:#fdf1f1;' : '';
-    return `<tr>
-      <td valign="top" style="${td};${bg}color:${GRAY}">${h((p.identificacao || '').replace('Café - ', ''))}</td>
-      <td valign="top" style="${td};${bg}">${h(p.pergunta || '')}</td>
-      <td valign="top" style="${td};${bg}text-align:center;font-weight:bold;color:${statusCor(st)}">${h(st || '—')}</td>
-      <td valign="top" style="${td};${bg}font-size:12px;color:#555">${cs || '<span style="color:#aaa">—</span>'}${fotos}</td></tr>`;
-  }).join('');
-  const detalhe = (tit, perguntas, comFotos) => `
-    <div style="font-size:15px;font-weight:bold;color:${RED};margin:22px 0 8px">${h(tit)}</div>
-    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
-      <thead><tr><th align="left" style="${thh};width:90px">Senso</th><th align="left" style="${thh}">Critério avaliado</th>
-        <th style="${thh};width:100px">Status</th><th align="left" style="${thh}">Constatação / evidência</th></tr></thead>
-      <tbody>${linhasDet(perguntas, comFotos)}</tbody></table>`;
-
-  let det = detalhe(`Detalhamento — ${aud.subsetor}`, R.princ.perguntas, true);
-  if (R.lab) det += R.lab.auditada ? detalhe('Detalhamento — Laboratório P&D', R.lab.perguntas, false)
-    : `<div style="margin-top:14px;font-size:13px;color:${LARANJA}">O laboratório não foi auditado neste mês.</div>`;
-  R.areas.forEach(a => { det += a.auditada ? detalhe(`Detalhamento — ${a.nome}`, a.perguntas, false)
-    : `<div style="margin-top:14px;font-size:13px;color:${LARANJA}">${h(a.nome)}: esta área comum não foi auditada neste mês.</div>`; });
-
-  return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f0f0f0;font-family:Segoe UI,Arial,sans-serif">
-<div style="max-width:720px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.1)">
-  <div style="padding:18px 28px 10px;border-bottom:1px solid #ddd">
-    <table width="100%" cellpadding="0" cellspacing="0"><tr>
-      <td><img src="cid:logoinova" width="110" alt="Inova"></td>
-      <td align="right" style="font-size:12px;color:#888">Auditoria 5S &nbsp;|&nbsp; ${h(aud.setor)} &nbsp;|&nbsp; ${R.dataFmt}</td></tr></table>
+  return `<!DOCTYPE html><html><body style="margin:0;padding:0;font-family:Segoe UI,Arial,sans-serif;color:#222;font-size:14px;line-height:1.6">
+<div style="max-width:640px;padding:8px 4px">
+  ${teste ? '<div style="background:#fff3e0;border:1px solid #ffcc80;border-radius:6px;padding:8px 12px;margin-bottom:12px;font-size:12px;color:#e65100"><b>E-mail de teste:</b> enviado somente para você. Ele <b>não</b> foi enviado ao responsável da área.</div>' : ''}
+  <img src="cid:logoinova" width="120" alt="Inova" style="margin-bottom:14px"><br>
+  <p style="margin:0 0 12px">Olá,</p>
+  <p style="margin:0 0 12px">Segue em anexo o relatório da Auditoria 5S realizada no subsetor de <b>${h(R.aud.subsetor)}</b> (${h(R.aud.setor)}), em ${R.dataFmt}.</p>
+  <p style="margin:0 0 14px;color:#B80000">⚠️ Por gentileza, analise o relatório e realize as devidas tratativas das não conformidades identificadas, caso existam.</p>
+  <div style="background:#fff8e1;border-left:4px solid #f5b400;padding:10px 14px;margin:0 0 16px;font-size:13px">
+    <b>Atenção:</b> o resultado desta auditoria deve ser divulgado para toda a equipe, da forma que o gestor considerar mais adequada.<br>
+    Nas próximas auditorias, os colaboradores poderão ser questionados sobre o resultado do seu setor.
   </div>
-  <div style="padding:20px 28px 26px">
-    <div style="font-size:22px;font-weight:bold;color:${RED};margin-bottom:8px">Relatório de Auditoria 5S</div>
-    <div style="background:#f3f3f3;border-left:4px solid ${RED};padding:9px 14px;font-size:13px;margin-bottom:14px">
-      <b>Setor:</b> ${h(aud.setor)} - ${h(aud.subsetor)} &nbsp;|&nbsp; <b>Data:</b> ${R.dataFmt} &nbsp;|&nbsp; <b>Formulário:</b> #${aud.ID}<br>
-      <b>Auditores:</b> ${h(aud.auditor || '—')}</div>
-    ${quadro}
-    ${cartoes}
-    ${tabela}
-    ${caixaCalc}
-    ${det}
-    <div style="font-size:12px;color:#888;margin-top:12px">As fotos de todas as constatações estão no PDF anexo.</div>
-    <div style="border-top:1px solid #eee;padding-top:14px;margin-top:16px">
-      <div style="font-size:13px;color:#444;margin-bottom:3px">Atenciosamente,</div>
-      <div style="font-size:13px;font-weight:bold;color:${RED}">Equipe de Melhoria Contínua</div>
-      <div style="font-size:11px;color:#aaa;margin-top:10px">Documento gerado automaticamente pelo sistema de Melhoria Contínua Inova.</div>
-    </div>
-  </div>
+  <p style="margin:0 0 16px">Em caso de dúvidas, estamos à disposição.</p>
+  <p style="margin:0">Atenciosamente,<br><b>Programa 5S</b></p>
 </div></body></html>`;
 }
 
@@ -2785,28 +2671,48 @@ async function exportarPDF(id) {
   }
 }
 
-async function enviarEmail(id) {
+let _emailAudId = null;
+
+function enviarEmail(id) {
   const aud0 = cacheAuditorias.find(a => a.ID === id);
   if (!aud0) return;
-  const setorInfo = cacheSetores.find(s => s.subsetor === aud0.subsetor);
-  const destinatario = setorInfo?.notificar || '';
-  if (!destinatario) {
-    showToast('Nenhum e-mail de notificação cadastrado para este subsetor.');
-    return;
-  }
-  showLoading(true);
+  const info = cacheSetores.find(x => x.subsetor === aud0.subsetor);
+  const dest = (info?.notificar || '').split(';').map(e => e.trim()).filter(Boolean);
+  _emailAudId = id;
+  document.getElementById('emailAudNome').textContent = `${aud0.subsetor} (${aud0.setor})`;
+  document.getElementById('emailDestino').textContent = dest.length ? dest.join('; ') : 'nenhum e-mail cadastrado para este subsetor';
+  const btnResp = document.getElementById('btnEmailResp');
+  btnResp.style.display = (dest.length && !MODO_TESTE) ? '' : 'none';
+  document.getElementById('btnEmailTeste').style.display = isAdmin ? '' : 'none';
+  document.getElementById('emailAvisoTeste').style.display = MODO_TESTE ? '' : 'none';
+  document.getElementById('emailSemDestino').style.display = (!dest.length && !isAdmin) ? '' : 'none';
+  document.getElementById('modalEmail').classList.add('open');
+}
+
+// modo: 'resp' = responsável da área (com cópia para a administradora) | 'teste' = somente a administradora
+async function executarEnvioEmail(modo) {
+  const id = _emailAudId;
+  if (!id) return;
+  const aud0 = cacheAuditorias.find(a => a.ID === id);
+  const info = cacheSetores.find(x => x.subsetor === aud0?.subsetor);
+  const dest = (info?.notificar || '').split(';').map(e => e.trim()).filter(Boolean);
+  const teste = modo === 'teste' || MODO_TESTE;
+  if (teste && !isAdmin) { showToast('Somente a administradora pode enviar o e-mail de teste.'); return; }
+  if (!teste && !dest.length) { showToast('Nenhum e-mail de notificação cadastrado para este subsetor.'); return; }
+  closeModal('modalEmail');
+  showLoading(true, 'Montando o relatório...');
   try {
     const R = await montarRelatorio(id);
-    const htmlBody = htmlRelatorio(R);
     await carregarPdfMake();
     const pdfBase64 = await new Promise(resolve => pdfMake.createPdf(gerarDocPdf(R)).getBase64(resolve));
     const graphToken = await getGraphToken();
+    const mk = e => ({ emailAddress: { address: e } });
     const payload = {
       message: {
-        subject: `Relatório Auditoria 5S — ${R.aud.subsetor} — ${R.mesAno}`,
-        body: { contentType: 'HTML', content: htmlBody },
-        toRecipients: destinatario.split(';').map(e => e.trim()).filter(Boolean).map(e => ({ emailAddress: { address: e } })),
-        ccRecipients: [{ emailAddress: { address: CONFIG.adminEmail } }],
+        subject: assuntoEmail(R, teste),
+        body: { contentType: 'HTML', content: htmlEmailAuditoria(R, teste) },
+        toRecipients: teste ? [mk(CONFIG.adminEmail)] : dest.map(mk),
+        ccRecipients: teste ? [] : [mk(CONFIG.adminEmail)],
         attachments: [{
           '@odata.type': '#microsoft.graph.fileAttachment',
           name: R.nomeArq, contentType: 'application/pdf', contentBytes: pdfBase64, isInline: false,
@@ -2824,7 +2730,7 @@ async function enviarEmail(id) {
       body: JSON.stringify(payload),
     });
     if (!resp.ok) throw new Error((await resp.text()).slice(0, 200));
-    showToast(`E-mail enviado para ${destinatario}`);
+    showToast(teste ? `E-mail de teste enviado só para ${CONFIG.adminEmail}` : `E-mail enviado para ${dest.join('; ')}`);
   } catch (e) {
     showToast('Erro ao enviar e-mail: ' + e.message);
     console.error(e);
@@ -2858,6 +2764,11 @@ async function salvarEdicaoAuditoria() {
   if (!currentAuditoria) return;
   showLoading(true);
   try {
+    if (document.getElementById('eaStatus').value === 'Concluída') {
+      const perguntas = await spGet(LISTS.auditoria, `id_formulario_auditoria eq '${currentAuditoria.ID}'`);
+      const falta = textoFaltaResponder(perguntas);
+      if (falta) { alert(falta); return; }
+    }
     await spPatch(LISTS.formulario, currentAuditoria.ID, {
       auditor: document.getElementById('eaAuditor').value,
       status: document.getElementById('eaStatus').value,
