@@ -166,10 +166,10 @@
     .list-item-id { font-size: 13px; color: var(--text-light); }
     .list-item-title { font-size: 15px; font-weight: 600; margin: 2px 0; }
     .list-item-sub { font-size: 13px; color: var(--text-light); }
-    .list-item-actions {
-      position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
-      display: flex; gap: 6px;
-    }
+    .list-item-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+    .list-item-row .list-item-sub { flex: 1; min-width: 0; }
+    .list-item-actions { display: flex; gap: 2px; flex-shrink: 0; }
+    .list-item-actions .icon-btn { width: 34px; height: 34px; font-size: 17px; }
 
     /* ========== STATUS BADGE ========== */
     .badge {
@@ -530,20 +530,17 @@
     </div>
   </div>
 
-  <!-- ===== VISUALIZAR PDF ===== -->
-  <div class="modal-overlay" id="modalPdf" style="z-index:3500;align-items:stretch;justify-content:center;background:rgba(0,0,0,0.6)">
-    <div style="background:#fff;width:100%;max-width:960px;height:100vh;display:flex;flex-direction:column">
-      <div style="display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid #ddd;flex-wrap:wrap">
-        <b id="pdfTitulo" style="flex:1;min-width:120px;font-size:14px">Relatório</b>
-        <button type="button" class="btn btn-sm" style="width:auto;margin:0" onclick="baixarPdfAtual()">⬇️ Baixar</button>
-        <button type="button" class="btn btn-sm btn-outline" style="width:auto;margin:0" onclick="abrirPdfNovaGuia()">↗️ Nova guia</button>
-        <button type="button" class="icon-btn" onclick="fecharPdf()" aria-label="Fechar">✕</button>
+  <!-- ===== RELATÓRIO PDF ===== -->
+    <div class="modal-overlay" id="modalPdf">
+      <div class="modal">
+        <button class="modal-close" onclick="fecharPdf()" aria-label="Fechar">✕</button>
+        <div class="modal-title">📄 Relatório pronto</div>
+        <div id="pdfTitulo" style="text-align:center;font-size:14px;color:var(--text-light);margin-bottom:14px"></div>
+        <button type="button" class="btn" onclick="abrirPdfNovaGuia()">👁️ Visualizar</button>
+        <button type="button" class="btn btn-outline" onclick="baixarPdfAtual()">⬇️ Baixar PDF</button>
       </div>
-      <iframe id="pdfFrame" title="Pré-visualização do relatório" style="flex:1;border:0;width:100%"></iframe>
-      <div style="font-size:11px;color:#888;padding:6px 12px;border-top:1px solid #eee">Se o PDF não aparecer neste celular/tablet, use <b>Nova guia</b> ou <b>Baixar</b>.</div>
     </div>
-  </div>
-  <!-- ===== CALCULADORA PONTUAÇÃO ===== -->
+    <!-- ===== CALCULADORA PONTUAÇÃO ===== -->
   <div class="modal-overlay" id="modalCalculadora">
     <div class="modal">
       <button class="modal-close" onclick="closeModal('modalCalculadora')">✕</button>
@@ -1806,7 +1803,7 @@ function renderConstatacoes(item) {
     div.style.cssText = 'background:#f7f7f7;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px';
     div.innerHTML = `
       <div style="font-size:12px;font-weight:600;color:#555">Constatação ${n}</div>
-      <textarea id="desc${n}" rows="2" placeholder="Descreva a situação (opcional)..."
+      <textarea id="desc${n}" rows="2" placeholder="Descreva a situação (obrigatório se houver foto ou não conformidade)..."
         style="width:100%;border:1px solid #ddd;border-radius:6px;padding:6px;font-size:13px;resize:vertical;box-sizing:border-box">${escapeHtml(descVal)}</textarea>
       <div id="fotoSlot${n}" style="display:flex;align-items:center;gap:8px">
         ${fotoApiUrl
@@ -1944,6 +1941,25 @@ async function excluirFotoSlot(itemId, slotName) {
 async function salvarPergunta() {
   const pont = document.getElementById('epPontuacao').value;
   if (!pont) { showToast('Selecione uma pontuação'); return; }
+
+  // Descrição obrigatória: toda foto precisa de descrição e toda não conformidade precisa de pelo menos uma
+  const descs = [1, 2, 3, 4, 5].map(n => (document.getElementById(`desc${n}`)?.value || '').trim());
+  descs.forEach((d, i) => { const el = document.getElementById(`desc${i + 1}`); if (el) el.style.borderColor = '#ddd'; });
+  for (let n = 1; n <= 5; n++) {
+    const temFoto = !!fotosNovas[n] || !!(currentPergunta?.item?.[`foto${n}`]);
+    if (temFoto && !descs[n - 1]) {
+      const el = document.getElementById(`desc${n}`);
+      if (el) { el.style.borderColor = '#c62828'; el.focus(); }
+      showToast(`A constatação ${n} tem foto, mas está sem descrição.`);
+      return;
+    }
+  }
+  if (pont === 'Não Conforme' && !descs.some(Boolean)) {
+    const el = document.getElementById('desc1');
+    if (el) { el.style.borderColor = '#c62828'; el.focus(); }
+    showToast('Descreva a não conformidade. A foto sozinha não basta.');
+    return;
+  }
 
   showLoading(true);
   closeModal('modalEditPergunta');
@@ -2154,12 +2170,14 @@ async function renderListaAuditorias() {
           <span class="badge ${badgeClass}">${statusVal || 'Criada'}</span>
         </div>
         <div class="list-item-title">${a.subsetor || '-'}</div>
-        <div class="list-item-sub">${a.setor || ''} · ${a.auditor || '-'}</div>
-        <div class="list-item-actions">
-          <button class="icon-btn" onclick="event.stopPropagation();editarAuditoria(${a.ID})" title="Editar">✏️</button>
-          ${statusVal === 'Concluída' ? `<button class="icon-btn" onclick="event.stopPropagation();enviarEmail(${a.ID})" title="Enviar por e-mail">📧</button>` : ''}
-          <button class="icon-btn" onclick="event.stopPropagation();exportarPDF(${a.ID})" title="Visualizar / baixar PDF">📄</button>
-            ${isAdmin ? `<button class="icon-btn" style="color:var(--red)" onclick="event.stopPropagation();apagarAuditoria(${a.ID})" title="Apagar auditoria" aria-label="Apagar auditoria">🗑️</button>` : ''}
+        <div class="list-item-row">
+          <div class="list-item-sub">${a.setor || ''} · ${a.auditor || '-'}</div>
+          <div class="list-item-actions">
+            <button class="icon-btn" onclick="event.stopPropagation();editarAuditoria(${a.ID})" title="Editar">✏️</button>
+            ${statusVal === 'Concluída' ? `<button class="icon-btn" onclick="event.stopPropagation();enviarEmail(${a.ID})" title="Enviar por e-mail">📧</button>` : ''}
+            <button class="icon-btn" onclick="event.stopPropagation();exportarPDF(${a.ID})" title="Visualizar / baixar PDF">📄</button>
+            ${isAdmin ? `<button class="icon-btn" onclick="event.stopPropagation();apagarAuditoria(${a.ID})" title="Apagar auditoria" aria-label="Apagar auditoria">🗑️</button>` : ''}
+          </div>
         </div>
       </div>`;
     }).join('');
@@ -2239,6 +2257,20 @@ async function anexarFotos(lista, token) {
   }));
 }
 
+// Logo da Inova (usado no cabeçalho do PDF e no e-mail)
+const LOGO_INOVA = 'data:image/jpeg;base64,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';
+// Mesma régua do dashboard: Bom ≥ 18 · Regular 14 a 17 · Ruim ≤ 13 (compara a nota arredondada, como no ranking)
+const META_PONTOS = 18;
+const f1 = v => (Math.round((Number(v) || 0) * 10) / 10).toFixed(1).replace('.', ',');
+
+// Mantém a ordem dos sensos (1º ao 5º) e, dentro de cada senso, a ordem original
+function ordenarPorSenso(setor, lista) {
+  const ord = sensosDasPerguntas(setor, lista);
+  return lista.map((p, i) => ({ p, i }))
+    .sort((a, b) => (ord.indexOf(a.p.identificacao) - ord.indexOf(b.p.identificacao)) || (a.i - b.i))
+    .map(x => x.p);
+}
+
 // Monta todos os dados do relatório de uma auditoria
 async function montarRelatorio(id) {
   if (!cacheSetores.length) await carregarCacheSetores();
@@ -2269,9 +2301,10 @@ async function montarRelatorio(id) {
   const info = cacheSetores.find(s => s.subsetor === aud.subsetor);
   const ehComum = aud.setor === 'Área Comum';
   const ehLab = aud.subsetor === LAB_NOME;
-  const areasNomes = (ehComum || ehLab) ? [] :
+  const tipo = ehComum ? 'comum' : ehLab ? 'lab' : 'setor';
+  const areasNomes = tipo !== 'setor' ? [] :
     (info?.areas_comuns || '').split(';').map(x => x.trim()).filter(Boolean);
-  const usaLab = !ehComum && !ehLab && info?.bonus_lab === 'Sim';
+  const usaLab = tipo === 'setor' && info?.bonus_lab === 'Sim';
 
   // Áreas comuns vinculadas
   const areas = [];
@@ -2286,277 +2319,420 @@ async function montarRelatorio(id) {
     lab = { auditada: !!r, form: r?.form || null, perguntas: r?.perguntas || [] };
   }
 
-  // Fotos (setor, áreas e laboratório)
-  const perguntasPrinc = await anexarFotos(principal, token);
-  for (const a of areas) a.perguntas = await anexarFotos(a.perguntas, token);
-  if (lab) lab.perguntas = await anexarFotos(lab.perguntas, token);
+  // Fotos (setor, áreas e laboratório) e ordem dos sensos
+  const perguntasPrinc = ordenarPorSenso(ehComum ? 'Área Comum' : aud.setor, await anexarFotos(principal, token));
+  for (const a of areas) a.perguntas = ordenarPorSenso('Área Comum', await anexarFotos(a.perguntas, token));
+  if (lab) lab.perguntas = ordenarPorSenso('', await anexarFotos(lab.perguntas, token));
 
-  // Contagens e pontuação
+  // Contagens
   const cPrinc = contarPerg(perguntasPrinc);
   const cLab = lab && lab.auditada ? contarPerg(lab.perguntas) : null;
   areas.forEach(a => { a.c = a.auditada ? contarPerg(a.perguntas) : null; });
   const areasOk = areas.filter(a => a.auditada);
+
+  // Pontuação (mesma regra do dashboard): 14 pontos dos Sensos + 6 pontos das Áreas Comuns
+  const confS = cPrinc.conf + (cLab ? cLab.conf : 0);
+  const totS = cPrinc.total + (cLab ? cLab.total : 0);
+  const semS = cPrinc.sem + (cLab ? cLab.sem : 0);
+  const ptsSensos = totS ? confS * 14 / totS : 0;
+  const confAC = areasOk.reduce((t, a) => t + a.c.conf, 0);
+  const totAC = areasOk.reduce((t, a) => t + a.c.total, 0);
   const ncAC = areasOk.reduce((t, a) => t + a.c.nc, 0);
-  const totalAC = areasOk.reduce((t, a) => t + a.c.total, 0);
-  // Mesma regra de "Calcular Áreas Comuns": NC × 6 ÷ nº de perguntas, no máximo 6
-  const desconto = totalAC ? Math.min(Math.round(ncAC * 6 / totalAC), 6) : 0;
-  const confSetor = cPrinc.conf + (cLab ? cLab.conf : 0);
-  const perguntasSetor = cPrinc.total + (cLab ? cLab.total : 0);
-  const pontosTotal = confSetor - desconto;
-  const pct = perguntasSetor ? Math.round(confSetor / perguntasSetor * 100) : 0;
-  const descontoGravado = aud.calculado === 'Sim' ? (parseInt(aud.nao_conforme_cafe) || 0) : null;
+  const semAC = areasOk.reduce((t, a) => t + a.c.sem, 0);
+  const ptsAC = totAC ? confAC * 6 / totAC : 0;
+  const faltam = areas.filter(a => !a.auditada).map(a => a.nome);
+  const labFalta = usaLab && !cLab;
+  const completo = tipo === 'setor' && areas.length > 0 && faltam.length === 0 && totAC > 0 && !labFalta;
+  const total = ptsSensos + ptsAC;
+  const pts = { confS, totS, semS, ptsSensos, confAC, totAC, ncAC, semAC, ptsAC, faltam, labFalta, completo,
+                total, totalArred: Math.round(total) };
+
+  // Para áreas comuns / laboratório: quais setores recebem esta pontuação
+  const vinculados = tipo === 'comum'
+    ? cacheSetores.filter(s => (s.areas_comuns || '').split(';').map(x => x.trim()).includes(aud.subsetor)).map(s => s.subsetor)
+    : tipo === 'lab' ? cacheSetores.filter(s => s.bonus_lab === 'Sim').map(s => s.subsetor) : [];
 
   return {
-    aud, dataFmt, mesAno, ehComum, usaLab,
-    sensos: sensosDasPerguntas(aud.setor, perguntasPrinc),
+    aud, dataFmt, mesAno, tipo, usaLab, vinculados,
+    sensos: sensosDasPerguntas(ehComum ? 'Área Comum' : aud.setor, perguntasPrinc),
     princ: { perguntas: perguntasPrinc, c: cPrinc },
-    areas, lab, cLab, desconto, ncAC, totalAC, descontoGravado,
-    confSetor, perguntasSetor, pontosTotal, pct,
+    areas, lab, cLab, pts,
     nomeArq: `Relatorio_5S_${(aud.subsetor || '').replace(/[^a-zA-Z0-9]/g, '_')}_${mesAno.replace(' ', '_')}.pdf`,
   };
 }
 
+// Linhas do "como a nota é calculada", com os números da própria auditoria (usadas no PDF e no e-mail)
+function linhasContaRelatorio(R) {
+  const p = R.pts, out = [];
+  if (R.tipo === 'setor') {
+    out.push(`Sensos: ${p.confS} × 14 ÷ ${p.totS} = ${f1(p.ptsSensos)} pontos`);
+    if (p.totAC > 0) out.push(`Áreas comuns: ${p.confAC} × 6 ÷ ${p.totAC} = ${f1(p.ptsAC)} pontos`);
+    else out.push('Áreas comuns: ainda sem auditoria neste mês');
+    if (p.completo) out.push(`Total: ${f1(p.ptsSensos)} + ${f1(p.ptsAC)} = ${f1(p.total)} ≈ ${p.totalArred} pontos`);
+  }
+  return out;
+}
+
 // ---------- PDF ----------
 function gerarDocPdf(R) {
-  const { aud } = R;
-  const corPct = R.pct >= 80 ? '#27ae60' : R.pct >= 60 ? '#e67e22' : '#e74c3c';
-  const corStatus = s => s === 'Conforme' ? '#27ae60' : s === 'Não Conforme' ? '#e74c3c' : '#888888';
-  const th = (text, extra = {}) => ({ text, bold: true, fontSize: 9, fillColor: '#dce8fb', ...extra });
-  const tit = (t, extra = {}) => ({ text: t, fontSize: 10, bold: true, color: '#1565c0', margin: [0, 6, 0, 4], ...extra });
-
-  const tabelaSensos = (sensos, perguntas) => {
-    const body = [[th('Senso'), th('Total', { alignment: 'center' }),
-      th('Conformes', { alignment: 'center', color: '#27ae60' }), th('Não Conformes', { alignment: 'center', color: '#e74c3c' })]];
-    let tc = 0, tn = 0, tt = 0;
-    for (const s of sensos) {
-      const gr = perguntas.filter(p => p.identificacao === s);
-      if (!gr.length) continue;
-      const c = gr.filter(p => pontOf(p) === 'Conforme').length;
-      const nc = gr.filter(p => pontOf(p) === 'Não Conforme').length;
-      tc += c; tn += nc; tt += gr.length;
-      body.push([{ text: s.replace('Café - ', ''), fontSize: 9 }, { text: String(gr.length), fontSize: 9, alignment: 'center' },
-        { text: String(c), fontSize: 9, alignment: 'center', color: '#27ae60', bold: true },
-        { text: String(nc), fontSize: 9, alignment: 'center', color: '#e74c3c', bold: true }]);
-    }
-    body.push([{ text: 'TOTAL', bold: true, fontSize: 9, fillColor: '#f0f0f0' },
-      { text: String(tt), bold: true, fontSize: 9, alignment: 'center', fillColor: '#f0f0f0' },
-      { text: String(tc), bold: true, fontSize: 9, alignment: 'center', color: '#27ae60', fillColor: '#f0f0f0' },
-      { text: String(tn), bold: true, fontSize: 9, alignment: 'center', color: '#e74c3c', fillColor: '#f0f0f0' }]);
-    return { table: { widths: ['*', 38, 62, 78], body }, margin: [0, 0, 0, 10] };
-  };
-
-  const tabelaDetalhe = perguntas => {
-    const body = [[th('Senso'), th('Critério Avaliado'), th('Status', { alignment: 'center' }), th('Constatação / Evidência')]];
-    for (const p of perguntas) {
-      const consts = [1,2,3,4,5].map(n => p['descricao_constatacao' + n]).filter(v => v?.trim());
-      const constStack = consts.length
-        ? consts.map((v, i) => ({ text: (i + 1) + 'ª: ' + v, fontSize: 8, margin: [0, 1, 0, 0] }))
-        : [{ text: '—', color: '#aaaaaa', fontSize: 8 }];
-      const fotosNode = p._fotos.length > 0
-        ? [{ columns: p._fotos.slice(0, 4).map(src => ({ image: src, width: 65, height: 65, margin: [0, 3, 3, 0] })), margin: [0, 4, 0, 0] }]
-        : [];
-      body.push([
-        { text: (p.identificacao || '').replace('Café - ', ''), fontSize: 8, color: '#555555' },
-        { text: p.pergunta || '', fontSize: 8 },
-        { text: pontOf(p) || '—', fontSize: 8, alignment: 'center', bold: true, color: corStatus(pontOf(p)) },
-        { stack: [...constStack, ...fotosNode], fontSize: 8 }
-      ]);
-    }
-    return { table: { headerRows: 1, widths: [52, '*', 58, '*'], body }, margin: [0, 0, 0, 12] };
-  };
+  const { aud, pts } = R;
+  const RED = '#B80000', GRAY = '#555555', SOFT = '#fafafa', LINE = '#dddddd';
+  const VERDE = '#2e7d32', VERM = '#c62828', LARANJA = '#e65100';
+  const corNota = n => n >= META_PONTOS ? VERDE : n >= 14 ? '#e08a00' : VERM;
+  const semBorda = { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 };
+  const caixa = { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => LINE, vLineColor: () => LINE };
+  const th = (t, x = {}) => ({ text: t, bold: true, fontSize: 9, color: '#ffffff', fillColor: '#404040', ...x });
+  const titulo = (t, x = {}) => ({ text: t, fontSize: 11, bold: true, color: RED, margin: [0, 10, 0, 5], ...x });
+  const num = (v, cor, bold, x = {}) => ({ text: String(v), fontSize: 9, alignment: 'center', color: cor || '#222222', bold: !!bold, ...x });
+  const statusCor = s => s === 'Conforme' ? VERDE : s === 'Não Conforme' ? VERM : '#888888';
 
   const content = [];
-  content.push({ text: 'Relatório de Auditoria 5S', fontSize: 16, bold: true, color: '#1565c0', margin: [0, 0, 0, 4] });
+  content.push({ text: 'Relatório de Auditoria 5S', fontSize: 18, bold: true, color: RED, margin: [0, 0, 0, 6] });
+
+  // Faixa de identificação
   content.push({
-    text: [
-      { text: 'Setor: ', bold: true }, { text: aud.setor + '  ' },
-      { text: 'Subsetor: ', bold: true }, { text: aud.subsetor + '  ' },
-      { text: 'Data: ', bold: true }, { text: R.dataFmt + '  ' },
-      { text: 'Auditor: ', bold: true }, { text: aud.auditor || '—' }
-    ], fontSize: 9, color: '#555555', margin: [0, 0, 0, 10]
+    table: { widths: ['*'], body: [[{
+      stack: [
+        { text: [{ text: 'Setor: ', bold: true }, `${aud.setor} - ${aud.subsetor}`, { text: '   |   Data: ', bold: true }, R.dataFmt,
+                 { text: '   |   Formulário: ', bold: true }, `#${aud.ID}`], fontSize: 10 },
+        { text: [{ text: 'Auditores: ', bold: true }, aud.auditor || '—'], fontSize: 10, margin: [0, 3, 0, 0] }
+      ], fillColor: '#f3f3f3', margin: [10, 7, 10, 7] }]] },
+    layout: { hLineWidth: () => 0, vLineWidth: i => i === 0 ? 3 : 0, vLineColor: () => RED },
+    margin: [0, 0, 0, 12]
   });
 
-  // Quadro da pontuação total
-  const linhasPontos = [
-    { text: `Conformes do setor: ${R.princ.c.conf} de ${R.princ.c.total}`, fontSize: 9, alignment: 'right' }
-  ];
-  if (R.usaLab) {
-    linhasPontos.push(R.cLab
-      ? { text: `Laboratório P&D: +${R.cLab.conf} (de ${R.cLab.total})`, fontSize: 9, alignment: 'right', color: '#5e35b1' }
-      : { text: 'Laboratório P&D: sem auditoria no mês', fontSize: 9, alignment: 'right', color: '#e65100' });
+  // ---- Quadro da pontuação ----
+  let esq, dir;
+  if (R.tipo === 'setor' && pts.completo) {
+    const ok = pts.totalArred >= META_PONTOS;
+    esq = [{ text: 'PONTUAÇÃO TOTAL', fontSize: 8, bold: true, color: GRAY },
+           { text: [{ text: String(pts.totalArred), fontSize: 36, bold: true, color: corNota(pts.totalArred) }, { text: '  de 20 pontos', fontSize: 12, color: GRAY }] }];
+    dir = [{ text: `Sensos da área: ${f1(pts.ptsSensos)} de 14 pontos`, fontSize: 10 },
+           { text: `Áreas comuns: ${f1(pts.ptsAC)} de 6 pontos`, fontSize: 10, margin: [0, 2, 0, 0] },
+           { text: ok ? `Meta de ${META_PONTOS} pontos atingida` : `Abaixo da meta de ${META_PONTOS} pontos`, fontSize: 10, bold: true, color: ok ? VERDE : VERM, margin: [0, 6, 0, 0] }];
+  } else if (R.tipo === 'setor') {
+    const motivos = [];
+    if (!R.areas.length) motivos.push('Este subsetor não tem áreas comuns vinculadas no cadastro.');
+    if (pts.faltam.length) motivos.push(`Falta a auditoria de: ${pts.faltam.join(', ')}.`);
+    if (pts.labFalta) motivos.push('Falta a auditoria do Laboratório P&D, cujas perguntas somam com as da área.');
+    esq = [{ text: 'PONTUAÇÃO DOS SENSOS DA ÁREA', fontSize: 8, bold: true, color: GRAY },
+           { text: [{ text: f1(pts.ptsSensos), fontSize: 30, bold: true, color: '#222222' }, { text: '  de 14 pontos', fontSize: 12, color: GRAY }] }];
+    dir = [{ text: 'A pontuação total (de 20 pontos) ainda não pode ser calculada.', fontSize: 10, bold: true, color: LARANJA },
+           ...motivos.map(m => ({ text: m, fontSize: 9, color: LARANJA, margin: [0, 3, 0, 0] }))];
+  } else {
+    const c = R.princ.c;
+    esq = [{ text: R.tipo === 'comum' ? 'RESULTADO DA ÁREA COMUM' : 'RESULTADO DO LABORATÓRIO P&D', fontSize: 8, bold: true, color: GRAY },
+           { text: [{ text: String(c.conf), fontSize: 30, bold: true, color: '#222222' }, { text: `  conformes de ${c.total} perguntas`, fontSize: 12, color: GRAY }] }];
+    dir = R.tipo === 'comum'
+      ? [{ text: 'Esta área não tem pontuação própria: ela entra com até 6 pontos (30%) na pontuação dos setores vinculados.', fontSize: 9 },
+         { text: R.vinculados.length ? `Setores vinculados: ${R.vinculados.join(', ')}.` : 'Nenhum setor está vinculado a esta área no cadastro.', fontSize: 9, color: GRAY, margin: [0, 4, 0, 0] }]
+      : [{ text: 'As perguntas do laboratório são somadas às perguntas dos subsetores P&D com laboratório, dentro dos 14 pontos dos Sensos.', fontSize: 9 },
+         { text: R.vinculados.length ? `Subsetores: ${R.vinculados.join(', ')}.` : '', fontSize: 9, color: GRAY, margin: [0, 4, 0, 0] }];
   }
-  if (R.areas.length) {
-    linhasPontos.push({ text: `Áreas comuns: ${R.desconto > 0 ? '-' + R.desconto : '0'} (desconto)`, fontSize: 9, alignment: 'right', color: R.desconto > 0 ? '#e74c3c' : '#555555' });
-  }
-  linhasPontos.push({ text: `Conformidade: ${R.pct}%`, fontSize: 9, alignment: 'right', color: corPct });
   content.push({
-    table: {
-      widths: ['auto', '*'],
-      body: [[
-        { stack: [{ text: R.ehComum ? 'Pontuação da área' : 'Pontuação total da área', fontSize: 9, color: '#555555' },
-                  { text: R.pontosTotal + ' pts', fontSize: 22, bold: true, color: corPct }],
-          fillColor: '#f5f5f5', border: [false, false, false, false], margin: [8, 8, 8, 8] },
-        { stack: linhasPontos, fillColor: '#f5f5f5', border: [false, false, false, false], margin: [8, 8, 8, 8] }
-      ]]
-    },
-    layout: 'noBorders', margin: [0, 0, 0, 6]
+    table: { widths: [190, '*'], body: [[
+      { stack: esq, fillColor: SOFT, margin: [12, 8, 8, 8] },
+      { stack: dir, fillColor: SOFT, margin: [8, 10, 12, 8] }]] },
+    layout: caixa, margin: [0, 0, 0, 8]
   });
-  if (R.descontoGravado !== null && R.descontoGravado !== R.desconto) {
-    content.push({ text: `Obs.: o desconto de áreas comuns gravado no cadastro é ${R.descontoGravado}; o valor acima considera as auditorias atuais.`, fontSize: 8, italics: true, color: '#888888', margin: [0, 0, 0, 6] });
+
+  // ---- Dois cartões: Sensos | Áreas comuns ----
+  if (R.tipo === 'setor') {
+    const cartao = (tit, valor, max, frac, sub, cor) => {
+      const W = 238, preenchido = Math.max(0, Math.min(1, frac)) * W;
+      const barra = [{ type: 'rect', x: 0, y: 0, w: W, h: 6, r: 3, color: '#e3e3e3' }];
+      if (preenchido > 6) barra.push({ type: 'rect', x: 0, y: 0, w: preenchido, h: 6, r: 3, color: cor });
+      return { stack: [
+        { text: tit, fontSize: 9, bold: true, color: GRAY },
+        { text: [{ text: valor, fontSize: 18, bold: true, color: cor }, { text: `  de ${max} pontos`, fontSize: 9, color: GRAY }], margin: [0, 2, 0, 5] },
+        { canvas: barra },
+        { text: sub, fontSize: 8, color: GRAY, margin: [0, 5, 0, 0] }
+      ], fillColor: SOFT, margin: [12, 8, 12, 8] };
+    };
+    const subS = `${pts.confS} conformes de ${pts.totS} perguntas` + (R.cLab ? ` (inclui ${R.cLab.total} do Laboratório P&D)` : '');
+    const subA = pts.totAC > 0
+      ? `${pts.confAC} conformes de ${pts.totAC} perguntas` + (pts.faltam.length ? ` (parcial: falta ${pts.faltam.join(', ')})` : '')
+      : 'Sem áreas comuns auditadas neste mês';
+    content.push({
+      table: { widths: [264, 11, 264], body: [[
+        cartao('SENSOS DA ÁREA (70%)', f1(pts.ptsSensos), 14, pts.ptsSensos / 14, subS, RED),
+        { text: '' },
+        cartao('ÁREAS COMUNS (30%)', pts.totAC > 0 ? f1(pts.ptsAC) : '—', 6, pts.ptsAC / 6, subA, pts.totAC > 0 ? RED : '#999999')]] },
+      layout: semBorda,
+      margin: [0, 0, 0, 4]
+    });
   }
 
-  // Resultado por senso
-  content.push(tit(`Resultado por Senso — ${aud.subsetor}`));
-  content.push(tabelaSensos(R.sensos, R.princ.perguntas));
-
-  if (R.usaLab) {
-    content.push(tit('Laboratório P&D — Resultado por Senso'));
-    content.push(R.cLab ? tabelaSensos(sensosDasPerguntas('', R.lab.perguntas), R.lab.perguntas)
-      : { text: 'O laboratório não foi auditado neste mês.', fontSize: 9, color: '#e65100', margin: [0, 0, 0, 10] });
+  // ---- Uma única tabela de resultado (mesmas colunas para tudo) ----
+  content.push(titulo('Resultado por Senso e por Área'));
+  const corpo = [[th('Item'), th('Total', { alignment: 'center' }), th('Conformes', { alignment: 'center' }), th('Não conformes', { alignment: 'center' })]];
+  const banda = txt => [{ text: txt, colSpan: 4, bold: true, fontSize: 8.5, color: RED, fillColor: '#f9e8e8' }, {}, {}, {}];
+  const linha = (nome, t, c, n) => [{ text: nome, fontSize: 9 }, num(t), num(c, VERDE, true), num(n, n > 0 ? VERM : '#999999', n > 0)];
+  const subtotal = (txt, t, c, n) => [{ text: txt, bold: true, fontSize: 9, fillColor: '#efefef' },
+    num(t, '#222222', true, { fillColor: '#efefef' }), num(c, VERDE, true, { fillColor: '#efefef' }), num(n, n > 0 ? VERM : '#888888', true, { fillColor: '#efefef' })];
+  const porSenso = (sensos, perguntas) => {
+    let t = 0, c = 0, n = 0; const linhas = [];
+    sensos.forEach(s => {
+      const gr = perguntas.filter(p => p.identificacao === s);
+      if (!gr.length) return;
+      const cc = gr.filter(p => pontOf(p) === 'Conforme').length, nn = gr.filter(p => pontOf(p) === 'Não Conforme').length;
+      t += gr.length; c += cc; n += nn;
+      linhas.push(linha(s.replace('Café - ', ''), gr.length, cc, nn));
+    });
+    return { linhas, t, c, n };
+  };
+  const bloco1 = porSenso(R.sensos, R.princ.perguntas);
+  corpo.push(banda(R.tipo === 'setor' ? `SENSOS DA ÁREA — ${aud.subsetor}` : `PERGUNTAS — ${aud.subsetor}`));
+  bloco1.linhas.forEach(l => corpo.push(l));
+  corpo.push(subtotal('Subtotal', bloco1.t, bloco1.c, bloco1.n));
+  if (R.cLab) {
+    const b2 = porSenso(sensosDasPerguntas('', R.lab.perguntas), R.lab.perguntas);
+    corpo.push(banda('LABORATÓRIO P&D (soma com a área)'));
+    b2.linhas.forEach(l => corpo.push(l));
+    corpo.push(subtotal('Subtotal do laboratório', b2.t, b2.c, b2.n));
+    corpo.push(subtotal('TOTAL DOS SENSOS (área + laboratório)', pts.totS, pts.confS, bloco1.n + b2.n));
   }
-
   if (R.areas.length) {
-    content.push(tit('Áreas Comuns vinculadas'));
-    const body = [[th('Área'), th('Perguntas', { alignment: 'center' }), th('Conformes', { alignment: 'center', color: '#27ae60' }),
-      th('Não Conformes', { alignment: 'center', color: '#e74c3c' }), th('Situação', { alignment: 'center' })]];
-    for (const a of R.areas) {
-      body.push(a.auditada ? [
-        { text: a.nome, fontSize: 9 }, { text: String(a.c.total), fontSize: 9, alignment: 'center' },
-        { text: String(a.c.conf), fontSize: 9, alignment: 'center', color: '#27ae60', bold: true },
-        { text: String(a.c.nc), fontSize: 9, alignment: 'center', color: '#e74c3c', bold: true },
-        { text: 'Auditada', fontSize: 8, alignment: 'center' }
-      ] : [
-        { text: a.nome, fontSize: 9 }, { text: '—', fontSize: 9, alignment: 'center' }, { text: '—', fontSize: 9, alignment: 'center' },
-        { text: '—', fontSize: 9, alignment: 'center' }, { text: 'Sem auditoria no mês', fontSize: 8, alignment: 'center', color: '#e65100' }
+    corpo.push(banda('ÁREAS COMUNS VINCULADAS'));
+    R.areas.forEach(a => corpo.push(a.auditada
+      ? linha(a.nome, a.c.total, a.c.conf, a.c.nc)
+      : [{ text: a.nome, fontSize: 9 }, { text: 'Sem auditoria neste mês', colSpan: 3, alignment: 'center', fontSize: 8.5, color: LARANJA }, {}, {}]));
+    if (pts.totAC > 0) corpo.push(subtotal('TOTAL DAS ÁREAS COMUNS', pts.totAC, pts.confAC, pts.ncAC));
+  }
+  content.push({ table: { headerRows: 1, widths: ['*', 52, 68, 82], body: corpo }, layout: caixa, margin: [0, 0, 0, 4] });
+  const semResp = pts.semS + pts.semAC;
+  if (semResp > 0) content.push({ text: `Atenção: ${semResp} pergunta(s) estão como NA ou sem resposta e contam no total de perguntas.`, fontSize: 8, italics: true, color: LARANJA, margin: [0, 2, 0, 0] });
+
+  // ---- Como a pontuação é calculada ----
+  const fm = (rot, txt) => ({ text: [{ text: rot, bold: true }, txt], fontSize: 8.5, margin: [0, 3, 0, 0] });
+  const pilha = [{ text: 'Como a pontuação é calculada', bold: true, fontSize: 10, color: RED, margin: [0, 0, 0, 3] }];
+  if (R.tipo === 'setor') {
+    pilha.push({ text: 'A pontuação máxima é de 20 pontos: até 14 pontos (70%) vêm dos 5 Sensos da área e até 6 pontos (30%) vêm das Áreas Comuns vinculadas.', fontSize: 8.5 });
+    pilha.push(fm('Pontos dos Sensos = ', 'Conformes dos Sensos × 14 ÷ Total de perguntas dos Sensos'));
+    pilha.push(fm('Pontos das Áreas Comuns = ', 'Conformes das Áreas Comuns × 6 ÷ Total de perguntas das Áreas Comuns'));
+    pilha.push(fm('Pontuação final = ', 'Pontos dos Sensos + Pontos das Áreas Comuns (arredondada para o número inteiro mais próximo)'));
+    if (R.usaLab) pilha.push({ text: 'Nos subsetores de P&D com laboratório, as perguntas e as conformidades do Laboratório são somadas às da área antes da conta dos Sensos.', fontSize: 8, color: GRAY, margin: [0, 4, 0, 0] });
+    pilha.push({ text: 'Com os números desta auditoria:', bold: true, fontSize: 8.5, margin: [0, 6, 0, 0] });
+    linhasContaRelatorio(R).forEach(l => pilha.push({ text: l, fontSize: 8.5, margin: [8, 2, 0, 0] }));
+  } else {
+    pilha.push({ text: 'A pontuação máxima de um setor é de 20 pontos: até 14 pontos (70%) vêm dos 5 Sensos da área e até 6 pontos (30%) vêm das Áreas Comuns vinculadas.', fontSize: 8.5 });
+    pilha.push(fm('Pontos das Áreas Comuns de um setor = ', 'Conformes das Áreas Comuns vinculadas × 6 ÷ Total de perguntas dessas áreas'));
+  }
+  content.push({ table: { widths: ['*'], body: [[{ stack: pilha, fillColor: SOFT, margin: [10, 8, 10, 8] }]] }, layout: caixa, margin: [0, 8, 0, 0], unbreakable: true });
+
+  // ---- Detalhamento (todas as perguntas: conformes e não conformes) ----
+  const detalhe = perguntas => {
+    const body = [[th('Senso'), th('Critério avaliado'), th('Status', { alignment: 'center' }), th('Constatação / evidência')]];
+    for (const p of perguntas) {
+      const st = pontOf(p);
+      const fill = st === 'Não Conforme' ? '#fdf1f1' : null;
+      const consts = [1, 2, 3, 4, 5].map(n => p['descricao_constatacao' + n]).filter(v => v && v.trim());
+      const pilhaC = consts.length
+        ? consts.map((v, i) => ({ text: `${i + 1}ª: ${v}`, fontSize: 8, margin: [0, 1, 0, 0] }))
+        : [{ text: '—', color: '#aaaaaa', fontSize: 8 }];
+      const fotos = (p._fotos || []).slice(0, 6);
+      for (let i = 0; i < fotos.length; i += 3) {
+        pilhaC.push({ columns: fotos.slice(i, i + 3).map(src => ({ image: src, width: 54, margin: [0, 0, 0, 0] })), columnGap: 4, margin: [0, 4, 0, 0] });
+      }
+      const cel = c => fill ? Object.assign(c, { fillColor: fill }) : c;
+      body.push([
+        cel({ text: (p.identificacao || '').replace('Café - ', ''), fontSize: 8, color: GRAY }),
+        cel({ text: p.pergunta || '', fontSize: 8 }),
+        cel({ text: st || '—', fontSize: 8, alignment: 'center', bold: true, color: statusCor(st) }),
+        cel({ stack: pilhaC })
       ]);
     }
-    body.push([
-      { text: R.totalAC ? `Desconto no setor: ${R.ncAC} não conformes ÷ ${R.totalAC} perguntas × 6 (máx. 6)` : 'Desconto no setor', colSpan: 4, fontSize: 9, color: '#e74c3c', fillColor: '#fff0f0' }, {}, {}, {},
-      { text: R.desconto > 0 ? '-' + R.desconto : '0', alignment: 'center', bold: true, fontSize: 9, color: '#e74c3c', fillColor: '#fff0f0' }
-    ]);
-    content.push({ table: { widths: ['*', 45, 62, 78, 80], body }, margin: [0, 0, 0, 10] });
+    return { table: { headerRows: 1, dontBreakRows: true, widths: [56, '*', 58, 190], body }, layout: caixa, margin: [0, 0, 0, 10] };
+  };
+  content.push(titulo(`Detalhamento — ${aud.subsetor}`, { pageBreak: 'before' }));
+  content.push(detalhe(R.princ.perguntas));
+  if (R.lab) {
+    content.push(titulo('Detalhamento — Laboratório P&D'));
+    content.push(R.lab.auditada ? detalhe(R.lab.perguntas) : { text: 'O laboratório não foi auditado neste mês.', fontSize: 9, color: LARANJA });
   }
+  R.areas.forEach(a => {
+    content.push(titulo(`Detalhamento — ${a.nome}`));
+    content.push(a.auditada ? detalhe(a.perguntas) : { text: 'Esta área comum não foi auditada neste mês.', fontSize: 9, color: LARANJA });
+  });
 
-  // Detalhamentos
-  content.push(tit(`Detalhamento por Critério — ${aud.subsetor}`, { margin: [0, 8, 0, 4] }));
-  content.push(tabelaDetalhe(R.princ.perguntas));
-  if (R.lab && R.lab.auditada) {
-    content.push(tit('Detalhamento — Laboratório P&D'));
-    content.push(tabelaDetalhe(R.lab.perguntas));
-  }
-  for (const a of R.areas.filter(x => x.auditada)) {
-    content.push(tit(`Detalhamento — ${a.nome}`));
-    content.push(tabelaDetalhe(a.perguntas));
-  }
+  content.push({ text: 'Atenciosamente,', fontSize: 9, color: '#444444', margin: [0, 10, 0, 0] });
+  content.push({ text: 'Equipe de Melhoria Contínua', fontSize: 9, bold: true, color: RED });
 
-  content.push({ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.5, lineColor: '#eeeeee' }], margin: [0, 4, 0, 6] });
-  content.push({ text: 'Atenciosamente,', fontSize: 9, color: '#444444' });
-  content.push({ text: 'Equipe de Melhoria Contínua', fontSize: 9, bold: true, color: '#1565c0' });
-
-  return { pageSize: 'A4', pageMargins: [20, 20, 20, 20], content, defaultStyle: { font: 'Roboto' } };
+  return {
+    pageSize: 'A4', pageMargins: [28, 62, 28, 42], defaultStyle: { font: 'Roboto' },
+    header: () => ({ stack: [
+      { columns: [{ image: LOGO_INOVA, width: 110 }, { text: `Auditoria 5S  |  ${aud.setor}  |  ${R.dataFmt}`, alignment: 'right', fontSize: 9, color: '#888888', margin: [0, 5, 0, 0] }] },
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 539, y2: 0, lineWidth: 0.7, lineColor: '#cccccc' }], margin: [0, 5, 0, 0] }
+    ], margin: [28, 14, 28, 0] }),
+    footer: (pag, total) => ({ columns: [
+      { text: 'Inova Sistemas Eletrônicos · Melhoria Contínua', fontSize: 7.5, color: '#999999' },
+      { text: `Página ${pag} de ${total}`, alignment: 'right', fontSize: 7.5, color: '#999999' }], margin: [28, 14, 28, 0] }),
+    content
+  };
 }
 
 // ---------- E-mail (HTML) ----------
 function htmlRelatorio(R) {
-  const { aud } = R;
-  const corPct = R.pct >= 80 ? '#27ae60' : R.pct >= 60 ? '#e67e22' : '#e74c3c';
-  const corStatus = s => s === 'Conforme' ? '#27ae60' : s === 'Não Conforme' ? '#e74c3c' : '#888';
+  const { aud, pts } = R;
   const h = escapeHtml;
-  const celula = 'padding:7px 10px;border-bottom:1px solid #eee;font-size:13px';
+  const RED = '#B80000', GRAY = '#555555';
+  const VERDE = '#2e7d32', VERM = '#c62828', LARANJA = '#e65100';
+  const corNota = n => n >= META_PONTOS ? VERDE : n >= 14 ? '#e08a00' : VERM;
+  const statusCor = s => s === 'Conforme' ? VERDE : s === 'Não Conforme' ? VERM : '#888';
+  const td = 'padding:7px 10px;border-bottom:1px solid #eee;font-size:13px';
+  const thh = 'padding:8px 10px;background:#404040;color:#fff;font-size:12px';
 
-  const resumoSensos = (sensos, perguntas) => sensos.map(s => {
-    const gr = perguntas.filter(p => p.identificacao === s);
-    if (!gr.length) return '';
-    const c = gr.filter(p => pontOf(p) === 'Conforme').length;
-    const nc = gr.filter(p => pontOf(p) === 'Não Conforme').length;
-    return `<tr><td style="${celula}">${h(s.replace('Café - ', ''))}</td>
-      <td style="${celula};text-align:center">${gr.length}</td>
-      <td style="${celula};text-align:center;color:#27ae60;font-weight:600">${c}</td>
-      <td style="${celula};text-align:center;color:#e74c3c;font-weight:600">${nc}</td></tr>`;
-  }).join('');
+  const barra = (frac, cor) => {
+    const p = Math.max(0, Math.min(100, Math.round(frac * 100)));
+    return `<table width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 4px"><tr>
+      ${p > 0 ? `<td width="${p}%" height="7" bgcolor="${cor}" style="font-size:0;line-height:0;border-radius:4px">&nbsp;</td>` : ''}
+      ${p < 100 ? `<td height="7" bgcolor="#e3e3e3" style="font-size:0;line-height:0">&nbsp;</td>` : ''}</tr></table>`;
+  };
 
-  const tabelaSensos = (titulo, sensos, perguntas) => `
-    <div style="font-size:14px;font-weight:bold;color:#1565c0;margin:18px 0 8px">${h(titulo)}</div>
-    <table style="width:100%;border-collapse:collapse">
-      <thead><tr style="background:#e3f2fd">
-        <th style="padding:8px 10px;text-align:left;font-size:13px">Senso</th>
-        <th style="padding:8px 10px;text-align:center;font-size:13px">Total</th>
-        <th style="padding:8px 10px;text-align:center;font-size:13px;color:#27ae60">Conformes</th>
-        <th style="padding:8px 10px;text-align:center;font-size:13px;color:#e74c3c">Não Conformes</th></tr></thead>
-      <tbody>${resumoSensos(sensos, perguntas)}</tbody></table>`;
+  // Quadro principal
+  let quadro = '';
+  if (R.tipo === 'setor' && pts.completo) {
+    const ok = pts.totalArred >= META_PONTOS;
+    quadro = `<table width="100%" cellpadding="0" cellspacing="0" style="background:#fafafa;border:1px solid #ddd;border-radius:6px"><tr>
+      <td style="padding:14px 18px;width:190px"><div style="font-size:11px;color:${GRAY};font-weight:bold">PONTUAÇÃO TOTAL</div>
+        <div><span style="font-size:38px;font-weight:bold;color:${corNota(pts.totalArred)}">${pts.totalArred}</span><span style="font-size:13px;color:${GRAY}"> de 20 pontos</span></div></td>
+      <td style="padding:14px 18px;font-size:13px;color:#333">Sensos da área: <b>${f1(pts.ptsSensos)}</b> de 14 pontos<br>Áreas comuns: <b>${f1(pts.ptsAC)}</b> de 6 pontos<br>
+        <b style="color:${ok ? VERDE : VERM}">${ok ? `Meta de ${META_PONTOS} pontos atingida` : `Abaixo da meta de ${META_PONTOS} pontos`}</b></td></tr></table>`;
+  } else if (R.tipo === 'setor') {
+    const motivos = [];
+    if (!R.areas.length) motivos.push('Este subsetor não tem áreas comuns vinculadas no cadastro.');
+    if (pts.faltam.length) motivos.push(`Falta a auditoria de: ${pts.faltam.join(', ')}.`);
+    if (pts.labFalta) motivos.push('Falta a auditoria do Laboratório P&D, cujas perguntas somam com as da área.');
+    quadro = `<table width="100%" cellpadding="0" cellspacing="0" style="background:#fafafa;border:1px solid #ddd;border-radius:6px"><tr>
+      <td style="padding:14px 18px;width:190px"><div style="font-size:11px;color:${GRAY};font-weight:bold">PONTUAÇÃO DOS SENSOS DA ÁREA</div>
+        <div><span style="font-size:32px;font-weight:bold;color:#222">${f1(pts.ptsSensos)}</span><span style="font-size:13px;color:${GRAY}"> de 14 pontos</span></div></td>
+      <td style="padding:14px 18px;font-size:13px;color:${LARANJA}"><b>A pontuação total (de 20 pontos) ainda não pode ser calculada.</b>${motivos.map(m => `<br>${h(m)}`).join('')}</td></tr></table>`;
+  } else {
+    const c = R.princ.c;
+    quadro = `<table width="100%" cellpadding="0" cellspacing="0" style="background:#fafafa;border:1px solid #ddd;border-radius:6px"><tr>
+      <td style="padding:14px 18px;width:190px"><div style="font-size:11px;color:${GRAY};font-weight:bold">${R.tipo === 'comum' ? 'RESULTADO DA ÁREA COMUM' : 'RESULTADO DO LABORATÓRIO P&amp;D'}</div>
+        <div><span style="font-size:32px;font-weight:bold;color:#222">${c.conf}</span><span style="font-size:13px;color:${GRAY}"> conformes de ${c.total}</span></div></td>
+      <td style="padding:14px 18px;font-size:13px;color:#333">${R.tipo === 'comum'
+        ? `Esta área não tem pontuação própria: ela entra com até 6 pontos (30%) na pontuação dos setores vinculados.${R.vinculados.length ? `<br><span style="color:${GRAY}">Setores: ${h(R.vinculados.join(', '))}.</span>` : ''}`
+        : `As perguntas do laboratório são somadas às dos subsetores P&amp;D com laboratório, dentro dos 14 pontos dos Sensos.${R.vinculados.length ? `<br><span style="color:${GRAY}">Subsetores: ${h(R.vinculados.join(', '))}.</span>` : ''}`}</td></tr></table>`;
+  }
 
-  const linhasDetalhe = (perguntas, comFotos) => perguntas.map(p => {
-    const cs = [1,2,3,4,5].map(n => p[`descricao_constatacao${n}`]).filter(v => v && v.trim())
+  // Cartões
+  let cartoes = '';
+  if (R.tipo === 'setor') {
+    const subS = `${pts.confS} conformes de ${pts.totS} perguntas` + (R.cLab ? ` (inclui ${R.cLab.total} do Laboratório P&D)` : '');
+    const subA = pts.totAC > 0 ? `${pts.confAC} conformes de ${pts.totAC} perguntas` + (pts.faltam.length ? ` (parcial: falta ${pts.faltam.join(', ')})` : '') : 'Sem áreas comuns auditadas neste mês';
+    const cart = (tit, val, max, frac, sub, cor) => `<td width="49%" valign="top" style="background:#fafafa;border:1px solid #ddd;border-radius:6px;padding:12px 14px">
+      <div style="font-size:11px;color:${GRAY};font-weight:bold">${tit}</div>
+      <div style="margin-top:3px"><span style="font-size:22px;font-weight:bold;color:${cor}">${val}</span><span style="font-size:12px;color:${GRAY}"> de ${max} pontos</span></div>
+      ${barra(frac, cor)}<div style="font-size:11px;color:${GRAY}">${h(sub)}</div></td>`;
+    cartoes = `<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px"><tr>
+      ${cart('SENSOS DA ÁREA (70%)', f1(pts.ptsSensos), 14, pts.ptsSensos / 14, subS, RED)}<td width="2%"></td>
+      ${cart('ÁREAS COMUNS (30%)', pts.totAC > 0 ? f1(pts.ptsAC) : '—', 6, pts.ptsAC / 6, subA, pts.totAC > 0 ? RED : '#999')}</tr></table>`;
+  }
+
+  // Tabela única de resultado
+  const numTd = (v, cor, b) => `<td style="${td};text-align:center;color:${cor || '#222'};font-weight:${b ? 'bold' : 'normal'}">${v}</td>`;
+  const linhaR = (nome, t, c, n) => `<tr><td style="${td}">${h(nome)}</td>${numTd(t)}${numTd(c, VERDE, true)}${numTd(n, n > 0 ? VERM : '#999', n > 0)}</tr>`;
+  const bandaR = txt => `<tr><td colspan="4" style="padding:6px 10px;background:#f9e8e8;color:${RED};font-size:12px;font-weight:bold">${h(txt)}</td></tr>`;
+  const subR = (txt, t, c, n) => `<tr style="background:#efefef"><td style="${td};font-weight:bold">${h(txt)}</td>${numTd(t, '#222', true)}${numTd(c, VERDE, true)}${numTd(n, n > 0 ? VERM : '#888', true)}</tr>`;
+  const sensosR = (sensos, perguntas) => {
+    let t = 0, c = 0, n = 0, html = '';
+    sensos.forEach(s => {
+      const gr = perguntas.filter(p => p.identificacao === s);
+      if (!gr.length) return;
+      const cc = gr.filter(p => pontOf(p) === 'Conforme').length, nn = gr.filter(p => pontOf(p) === 'Não Conforme').length;
+      t += gr.length; c += cc; n += nn; html += linhaR(s.replace('Café - ', ''), gr.length, cc, nn);
+    });
+    return { html, t, c, n };
+  };
+  const b1 = sensosR(R.sensos, R.princ.perguntas);
+  let tab = bandaR(R.tipo === 'setor' ? `SENSOS DA ÁREA — ${aud.subsetor}` : `PERGUNTAS — ${aud.subsetor}`) + b1.html + subR('Subtotal', b1.t, b1.c, b1.n);
+  if (R.cLab) {
+    const b2 = sensosR(sensosDasPerguntas('', R.lab.perguntas), R.lab.perguntas);
+    tab += bandaR('LABORATÓRIO P&D (soma com a área)') + b2.html + subR('Subtotal do laboratório', b2.t, b2.c, b2.n)
+        + subR('TOTAL DOS SENSOS (área + laboratório)', pts.totS, pts.confS, b1.n + b2.n);
+  }
+  if (R.areas.length) {
+    tab += bandaR('ÁREAS COMUNS VINCULADAS');
+    R.areas.forEach(a => { tab += a.auditada ? linhaR(a.nome, a.c.total, a.c.conf, a.c.nc)
+      : `<tr><td style="${td}">${h(a.nome)}</td><td colspan="3" style="${td};text-align:center;color:${LARANJA}">Sem auditoria neste mês</td></tr>`; });
+    if (pts.totAC > 0) tab += subR('TOTAL DAS ÁREAS COMUNS', pts.totAC, pts.confAC, pts.ncAC);
+  }
+  const semResp = pts.semS + pts.semAC;
+  const tabela = `<div style="font-size:15px;font-weight:bold;color:${RED};margin:20px 0 8px">Resultado por Senso e por Área</div>
+    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed">
+      <colgroup><col><col width="70"><col width="90"><col width="110"></colgroup>
+      <thead><tr><th align="left" style="${thh}">Item</th><th style="${thh}">Total</th><th style="${thh}">Conformes</th><th style="${thh}">Não conformes</th></tr></thead>
+      <tbody>${tab}</tbody></table>
+    ${semResp > 0 ? `<div style="font-size:11px;color:${LARANJA};margin-top:4px"><i>Atenção: ${semResp} pergunta(s) estão como NA ou sem resposta e contam no total de perguntas.</i></div>` : ''}`;
+
+  // Como é calculado
+  const caixaCalc = R.tipo === 'setor' ? `
+    <div style="background:#fafafa;border:1px solid #ddd;border-radius:6px;padding:12px 16px;margin-top:16px;font-size:12px;color:#333;line-height:1.6">
+      <div style="font-size:14px;font-weight:bold;color:${RED};margin-bottom:4px">Como a pontuação é calculada</div>
+      A pontuação máxima é de 20 pontos: até 14 pontos (70%) vêm dos 5 Sensos da área e até 6 pontos (30%) vêm das Áreas Comuns vinculadas.<br>
+      <b>Pontos dos Sensos =</b> Conformes dos Sensos × 14 ÷ Total de perguntas dos Sensos<br>
+      <b>Pontos das Áreas Comuns =</b> Conformes das Áreas Comuns × 6 ÷ Total de perguntas das Áreas Comuns<br>
+      <b>Pontuação final =</b> Pontos dos Sensos + Pontos das Áreas Comuns (arredondada para o número inteiro mais próximo)<br>
+      ${R.usaLab ? `<span style="color:${GRAY}">Nos subsetores de P&amp;D com laboratório, as perguntas e as conformidades do Laboratório são somadas às da área antes da conta dos Sensos.</span><br>` : ''}
+      <div style="margin-top:6px"><b>Com os números desta auditoria:</b></div>
+      ${linhasContaRelatorio(R).map(l => `<div style="margin-left:10px">${h(l)}</div>`).join('')}
+    </div>` : `
+    <div style="background:#fafafa;border:1px solid #ddd;border-radius:6px;padding:12px 16px;margin-top:16px;font-size:12px;color:#333;line-height:1.6">
+      <div style="font-size:14px;font-weight:bold;color:${RED};margin-bottom:4px">Como a pontuação é calculada</div>
+      A pontuação máxima de um setor é de 20 pontos: até 14 pontos (70%) vêm dos 5 Sensos da área e até 6 pontos (30%) vêm das Áreas Comuns vinculadas.<br>
+      <b>Pontos das Áreas Comuns de um setor =</b> Conformes das Áreas Comuns vinculadas × 6 ÷ Total de perguntas dessas áreas
+    </div>`;
+
+  // Detalhamento
+  const linhasDet = (perguntas, comFotos) => perguntas.map(p => {
+    const st = pontOf(p);
+    const cs = [1, 2, 3, 4, 5].map(n => p[`descricao_constatacao${n}`]).filter(v => v && v.trim())
       .map((v, i) => `<div style="margin-bottom:4px"><strong>${i + 1}ª:</strong> ${h(v)}</div>`).join('');
-    const fotos = comFotos && p._fotos.length
-      ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${p._fotos.map(src =>
-          `<img src="${src}" style="width:120px;height:120px;object-fit:cover;border-radius:6px;border:1px solid #ddd">`).join('')}</div>` : '';
+    const fotos = comFotos && p._fotos && p._fotos.length
+      ? `<div style="margin-top:6px">${p._fotos.map(src => `<img src="${src}" width="110" style="margin:0 4px 4px 0;border-radius:6px;border:1px solid #ddd">`).join('')}</div>` : '';
+    const bg = st === 'Não Conforme' ? ' background:#fdf1f1;' : '';
     return `<tr>
-      <td style="padding:8px 10px;border-bottom:1px solid #eee;color:#555;font-size:13px;vertical-align:top">${h((p.identificacao || '').replace('Café - ', ''))}</td>
-      <td style="padding:8px 10px;border-bottom:1px solid #eee;font-size:13px;vertical-align:top">${h(p.pergunta || '')}</td>
-      <td style="padding:8px 10px;border-bottom:1px solid #eee;text-align:center;font-weight:600;font-size:13px;color:${corStatus(pontOf(p))};vertical-align:top">${h(pontOf(p) || '—')}</td>
-      <td style="padding:8px 10px;border-bottom:1px solid #eee;font-size:12px;color:#666;vertical-align:top">${cs}${fotos}</td></tr>`;
+      <td valign="top" style="${td};${bg}color:${GRAY}">${h((p.identificacao || '').replace('Café - ', ''))}</td>
+      <td valign="top" style="${td};${bg}">${h(p.pergunta || '')}</td>
+      <td valign="top" style="${td};${bg}text-align:center;font-weight:bold;color:${statusCor(st)}">${h(st || '—')}</td>
+      <td valign="top" style="${td};${bg}font-size:12px;color:#555">${cs || '<span style="color:#aaa">—</span>'}${fotos}</td></tr>`;
   }).join('');
+  const detalhe = (tit, perguntas, comFotos) => `
+    <div style="font-size:15px;font-weight:bold;color:${RED};margin:22px 0 8px">${h(tit)}</div>
+    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+      <thead><tr><th align="left" style="${thh};width:90px">Senso</th><th align="left" style="${thh}">Critério avaliado</th>
+        <th style="${thh};width:100px">Status</th><th align="left" style="${thh}">Constatação / evidência</th></tr></thead>
+      <tbody>${linhasDet(perguntas, comFotos)}</tbody></table>`;
 
-  const tabelaDetalhe = (titulo, perguntas, comFotos) => `
-    <div style="font-size:14px;font-weight:bold;color:#1565c0;margin:18px 0 8px">${h(titulo)}</div>
-    <table style="width:100%;border-collapse:collapse">
-      <thead><tr style="background:#e3f2fd">
-        <th style="padding:8px 10px;text-align:left;font-size:12px;width:100px">Senso</th>
-        <th style="padding:8px 10px;text-align:left;font-size:12px">Critério Avaliado</th>
-        <th style="padding:8px 10px;text-align:center;font-size:12px;width:110px">Status</th>
-        <th style="padding:8px 10px;text-align:left;font-size:12px">Constatação / Evidência</th></tr></thead>
-      <tbody>${linhasDetalhe(perguntas, comFotos)}</tbody></table>`;
+  let det = detalhe(`Detalhamento — ${aud.subsetor}`, R.princ.perguntas, true);
+  if (R.lab) det += R.lab.auditada ? detalhe('Detalhamento — Laboratório P&D', R.lab.perguntas, false)
+    : `<div style="margin-top:14px;font-size:13px;color:${LARANJA}">O laboratório não foi auditado neste mês.</div>`;
+  R.areas.forEach(a => { det += a.auditada ? detalhe(`Detalhamento — ${a.nome}`, a.perguntas, false)
+    : `<div style="margin-top:14px;font-size:13px;color:${LARANJA}">${h(a.nome)}: esta área comum não foi auditada neste mês.</div>`; });
 
-  const linhasPontos = [`${R.princ.c.conf} conformes de ${R.princ.c.total} no setor`];
-  if (R.usaLab) linhasPontos.push(R.cLab ? `Laboratório P&D: +${R.cLab.conf} (de ${R.cLab.total})` : 'Laboratório P&D: sem auditoria no mês');
-  if (R.areas.length) linhasPontos.push(`Áreas comuns: ${R.desconto > 0 ? '-' + R.desconto : '0'} (desconto)`);
-
-  const blocoAreas = R.areas.length ? `
-    <div style="font-size:14px;font-weight:bold;color:#1565c0;margin:18px 0 8px">Áreas Comuns vinculadas</div>
-    <table style="width:100%;border-collapse:collapse">
-      <thead><tr style="background:#e3f2fd">
-        <th style="padding:8px 10px;text-align:left;font-size:13px">Área</th>
-        <th style="padding:8px 10px;text-align:center;font-size:13px">Perguntas</th>
-        <th style="padding:8px 10px;text-align:center;font-size:13px;color:#27ae60">Conformes</th>
-        <th style="padding:8px 10px;text-align:center;font-size:13px;color:#e74c3c">Não Conformes</th></tr></thead>
-      <tbody>${R.areas.map(a => a.auditada
-        ? `<tr><td style="${celula}">${h(a.nome)}</td><td style="${celula};text-align:center">${a.c.total}</td>
-            <td style="${celula};text-align:center;color:#27ae60;font-weight:600">${a.c.conf}</td>
-            <td style="${celula};text-align:center;color:#e74c3c;font-weight:600">${a.c.nc}</td></tr>`
-        : `<tr><td style="${celula}">${h(a.nome)}</td><td colspan="3" style="${celula};text-align:center;color:#e65100">Sem auditoria no mês</td></tr>`).join('')}</tbody>
-      <tfoot><tr style="background:#fff5f5"><td colspan="3" style="${celula};color:#e74c3c">Desconto no setor</td>
-        <td style="${celula};text-align:center;font-weight:bold;color:#e74c3c">${R.desconto > 0 ? '-' + R.desconto : '0'}</td></tr></tfoot></table>` : '';
-
-  return `
-<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,sans-serif">
-<div style="max-width:700px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.1)">
-  <div style="background:#1565c0;padding:24px 28px">
-    <div style="color:#fff;font-size:20px;font-weight:bold">Relatório de Auditoria 5S</div>
-    <div style="color:#bbdefb;font-size:13px;margin-top:6px">
-      Setor: <strong style="color:#fff">${h(aud.setor)}</strong> &nbsp;|&nbsp;
-      Subsetor: <strong style="color:#fff">${h(aud.subsetor)}</strong> &nbsp;|&nbsp;
-      Data: <strong style="color:#fff">${R.dataFmt}</strong> &nbsp;|&nbsp;
-      Formulário: <strong style="color:#fff">#${aud.ID}</strong></div>
-    <div style="color:#bbdefb;font-size:12px;margin-top:4px">Auditor: ${h(aud.auditor || '—')}</div>
+  return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f0f0f0;font-family:Segoe UI,Arial,sans-serif">
+<div style="max-width:720px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.1)">
+  <div style="padding:18px 28px 10px;border-bottom:1px solid #ddd">
+    <table width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td><img src="cid:logoinova" width="110" alt="Inova"></td>
+      <td align="right" style="font-size:12px;color:#888">Auditoria 5S &nbsp;|&nbsp; ${h(aud.setor)} &nbsp;|&nbsp; ${R.dataFmt}</td></tr></table>
   </div>
-  <div style="padding:24px 28px">
-    <div style="background:#f8f9fa;border-radius:6px;padding:14px 18px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
-      <div><div style="font-size:13px;color:#555">${R.ehComum ? 'Pontuação da área' : 'Pontuação total da área'}</div>
-        <div style="font-size:28px;font-weight:bold;color:${corPct}">${R.pontosTotal} pts</div></div>
-      <div style="text-align:right;font-size:13px;color:#555">${linhasPontos.map(l => `<div>${h(l)}</div>`).join('')}
-        <div style="color:${corPct}">Conformidade: ${R.pct}%</div></div>
-    </div>
-    ${tabelaSensos(`Resultado por Senso — ${aud.subsetor}`, R.sensos, R.princ.perguntas)}
-    ${R.usaLab && R.cLab ? tabelaSensos('Laboratório P&D — Resultado por Senso', sensosDasPerguntas('', R.lab.perguntas), R.lab.perguntas) : ''}
-    ${blocoAreas}
-    ${tabelaDetalhe(`Detalhamento por Critério — ${aud.subsetor}`, R.princ.perguntas, true)}
-    ${R.lab && R.lab.auditada ? tabelaDetalhe('Detalhamento — Laboratório P&D', R.lab.perguntas, false) : ''}
-    ${R.areas.filter(a => a.auditada).map(a => tabelaDetalhe(`Detalhamento — ${a.nome}`, a.perguntas, false)).join('')}
-    <div style="font-size:12px;color:#888;margin-top:10px">As fotos de todas as constatações estão no PDF anexo.</div>
-    <div style="border-top:1px solid #eee;padding-top:16px;margin-top:16px">
-      <div style="font-size:13px;color:#444;margin-bottom:4px">Atenciosamente,</div>
-      <div style="font-size:13px;font-weight:bold;color:#1565c0">Equipe de Melhoria Contínua</div>
+  <div style="padding:20px 28px 26px">
+    <div style="font-size:22px;font-weight:bold;color:${RED};margin-bottom:8px">Relatório de Auditoria 5S</div>
+    <div style="background:#f3f3f3;border-left:4px solid ${RED};padding:9px 14px;font-size:13px;margin-bottom:14px">
+      <b>Setor:</b> ${h(aud.setor)} - ${h(aud.subsetor)} &nbsp;|&nbsp; <b>Data:</b> ${R.dataFmt} &nbsp;|&nbsp; <b>Formulário:</b> #${aud.ID}<br>
+      <b>Auditores:</b> ${h(aud.auditor || '—')}</div>
+    ${quadro}
+    ${cartoes}
+    ${tabela}
+    ${caixaCalc}
+    ${det}
+    <div style="font-size:12px;color:#888;margin-top:12px">As fotos de todas as constatações estão no PDF anexo.</div>
+    <div style="border-top:1px solid #eee;padding-top:14px;margin-top:16px">
+      <div style="font-size:13px;color:#444;margin-bottom:3px">Atenciosamente,</div>
+      <div style="font-size:13px;font-weight:bold;color:${RED}">Equipe de Melhoria Contínua</div>
       <div style="font-size:11px;color:#aaa;margin-top:10px">Documento gerado automaticamente pelo sistema de Melhoria Contínua Inova.</div>
     </div>
   </div>
@@ -2575,7 +2751,6 @@ async function mostrarPdf(docDef, nome, titulo) {
         _pdfBlobUrl = URL.createObjectURL(blob);
         _pdfNome = nome;
         document.getElementById('pdfTitulo').textContent = titulo || nome;
-        document.getElementById('pdfFrame').src = _pdfBlobUrl;
         document.getElementById('modalPdf').classList.add('open');
         resolve();
       });
@@ -2588,10 +2763,13 @@ function baixarPdfAtual() {
   a.href = _pdfBlobUrl; a.download = _pdfNome;
   document.body.appendChild(a); a.click(); a.remove();
 }
-function abrirPdfNovaGuia() { if (_pdfBlobUrl) window.open(_pdfBlobUrl, '_blank'); }
+function abrirPdfNovaGuia() {
+  if (!_pdfBlobUrl) return;
+  const w = window.open(_pdfBlobUrl, '_blank');
+  if (!w) showToast('O navegador bloqueou a nova guia. Use "Baixar PDF".');
+}
 function fecharPdf() {
   document.getElementById('modalPdf').classList.remove('open');
-  document.getElementById('pdfFrame').src = 'about:blank';
 }
 
 async function exportarPDF(id) {
@@ -2632,6 +2810,10 @@ async function enviarEmail(id) {
         attachments: [{
           '@odata.type': '#microsoft.graph.fileAttachment',
           name: R.nomeArq, contentType: 'application/pdf', contentBytes: pdfBase64, isInline: false,
+        }, {
+          '@odata.type': '#microsoft.graph.fileAttachment',
+          name: 'logo-inova.jpg', contentType: 'image/jpeg', contentBytes: LOGO_INOVA.split(',')[1],
+          isInline: true, contentId: 'logoinova',
         }],
       },
       saveToSentItems: true,
