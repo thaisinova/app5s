@@ -351,7 +351,7 @@
 <!-- ========== LOADING ========== -->
 <div class="loading" id="loading">
   <div class="spinner"></div>
-  <span>Carregando...</span>
+  <span id="loadingTexto">Carregando...</span>
 </div>
 
 <!-- ========== TOAST ========== -->
@@ -492,6 +492,7 @@
     <div id="perguntasList"></div>
     <div style="display:flex;gap:8px;margin-top:12px">
       <button class="icon-btn" style="background:var(--red-pale)" onclick="openCalculadora()" title="Ver pontuação">🧮</button>
+        <button class="icon-btn" style="background:var(--red-pale)" onclick="exportarPDF(currentAuditoria.ID)" title="Relatório em PDF">📄</button>
       <button class="btn btn-green" style="flex:1;margin-bottom:0" onclick="salvarAuditoria()">💾 Salvar Auditoria 5S</button>
       <button class="icon-btn" style="background:var(--red-pale)" onclick="recarregarPerguntas()" title="Recarregar">🔄</button>
     </div>
@@ -1464,14 +1465,35 @@ function onAuditoresChange() {
   document.getElementById('btnIniciarAuditoria').disabled = (audSel.length < 1 || !ss || existente);
 }
 
+// O sistema automático (fluxo do Power Automate) copia as perguntas para a auditoria logo depois
+// que o formulário é criado (é o mesmo que serve o Power Apps). Se o app copiasse também, as
+// perguntas ficariam em dobro. Por isso o app só cria o formulário e ESPERA as perguntas chegarem.
+async function aguardarPerguntasDoFluxo(formId, esperado) {
+  const inicio = Date.now();
+  let ultimo = -1, estavel = 0;
+  while (Date.now() - inicio < 150000) {
+    const itens = await spGet(LISTS.auditoria, `id_formulario_auditoria eq '${formId}'`, 'ID');
+    const n = itens.length;
+    showLoading(true, `Preparando as perguntas... ${n} de ${esperado}`);
+    if (n >= esperado) return n;
+    if (n > 0 && n === ultimo) { estavel++; if (estavel >= 3) return n; } else { estavel = 0; }
+    ultimo = n;
+    await new Promise(r => setTimeout(r, 3000));
+  }
+  return Math.max(ultimo, 0);
+}
+
 async function criarAuditoria() {
   const ss = document.getElementById('cmbSubsetor').value;
   const audSel = Array.from(document.getElementById('cmbAuditores').selectedOptions).map(o => o.value);
   if (!ss || audSel.length < 1) { showToast('Selecione subsetor e pelo menos 1 auditor'); return; }
 
+  const btn = document.getElementById('btnIniciarAuditoria');
+  if (btn.disabled) return;
+  btn.disabled = true;               // evita toque duplo
   showLoading(true);
   try {
-    // 1) Busca as perguntas do subsetor PRIMEIRO (se não houver, não cria auditoria vazia)
+    // 1) Confere se o subsetor tem perguntas cadastradas (senão não cria auditoria vazia)
     const perguntas = await perguntasDoSubsetor(currentSetorContext, ss);
     if (!perguntas.length) {
       showToast('Nenhuma pergunta cadastrada para este subsetor. A auditoria não foi criada.');
@@ -1485,22 +1507,21 @@ async function criarAuditoria() {
       auditor: audSel.join('; '),
       status: 'Criada',
     });
+    if (MODO_TESTE) { showToast('Modo teste: nada foi criado.'); return; }
 
-    // 3) Copia as perguntas para a auditoria
-    for (const p of perguntas) {
-      await spPost(LISTS.auditoria, {
-        id_formulario_auditoria: String(novoForm.ID),
-        pergunta: p.pergunta,
-        identificacao: p.identificacao,
-      });
-    }
+    // 3) Espera o sistema automático copiar as perguntas
+    showLoading(true, `Preparando as perguntas... 0 de ${perguntas.length}`);
+    const copiadas = await aguardarPerguntasDoFluxo(novoForm.ID, perguntas.length);
 
     currentAuditoria = novoForm;
-    showToast(`Auditoria criada com ${perguntas.length} perguntas!`);
     navigate('realizarAuditoria');
+    showToast(copiadas > 0
+      ? `Auditoria criada com ${copiadas} perguntas!`
+      : 'Auditoria criada. As perguntas ainda estão chegando: toque em 🔄 daqui a pouco.');
   } catch (e) {
     showToast('Erro ao criar auditoria: ' + e.message);
   } finally {
+    btn.disabled = false;
     showLoading(false);
   }
 }
@@ -1523,9 +1544,54 @@ async function carregarPerguntas(formId) {
   try {
     const perguntas = await spGet(LISTS.auditoria,
       `id_formulario_auditoria eq '${formId}'`);
+    const listEl = document.getElementById('perguntasList');
+    if (!perguntas.length) {
+      document.getElementById('sensoTabs').innerHTML = '';
+      listEl.innerHTML = `<div class="card" style="text-align:center">
+        <div style="font-size:14px;margin-bottom:8px">Ainda não há perguntas nesta auditoria.</div>
+        <div style="font-size:12px;color:#888;margin-bottom:10px">O sistema copia as perguntas automaticamente (leva cerca de 1 minuto). Toque em 🔄 para atualizar.</div>
+        ${isAdmin ? '<button class="btn btn-sm btn-outline" onclick="copiarPerguntasManual()">Copiar perguntas agora pelo app</button><div style="font-size:11px;color:#888">Use só se, depois de 2 minutos, continuar vazio.</div>' : ''}
+      </div>`;
+      return;
+    }
     renderSensoTabs(perguntas, 'sensoTabs', 'perguntasList', false);
+    // Aviso se houver perguntas repetidas (mesmo senso + mesmo texto)
+    const vistos = new Set(); let repetidas = 0;
+    perguntas.forEach(p => { const k = (p.identificacao || '') + '|' + (p.pergunta || ''); if (vistos.has(k)) repetidas++; else vistos.add(k); });
+    if (repetidas > 0) {
+      const av = document.createElement('div');
+      av.style.cssText = 'background:#fff3e0;border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px;color:#e65100';
+      av.textContent = `⚠️ Esta auditoria tem ${repetidas} pergunta(s) repetida(s). Avise a administradora antes de continuar.`;
+      listEl.insertBefore(av, listEl.firstChild);
+    }
   } catch (e) {
     showToast('Erro ao carregar perguntas: ' + e.message);
+  } finally {
+    showLoading(false);
+  }
+}
+
+// Plano B (só administradora): copia as perguntas pelo app se o sistema automático não copiou
+async function copiarPerguntasManual() {
+  if (!isAdmin || !currentAuditoria) return;
+  showLoading(true);
+  try {
+    const ja = await spGet(LISTS.auditoria, `id_formulario_auditoria eq '${currentAuditoria.ID}'`, 'ID');
+    if (ja.length) { showToast('As perguntas já chegaram. Atualizando...'); await recarregarPerguntas(); return; }
+    const perguntas = await perguntasDoSubsetor(currentAuditoria.setor, currentAuditoria.subsetor);
+    if (!perguntas.length) { showToast('Este subsetor não tem perguntas cadastradas.'); return; }
+    if (!confirm(`Copiar ${perguntas.length} perguntas agora pelo app?\n\nSe o sistema automático ainda estiver só atrasado, as perguntas podem ficar repetidas.`)) return;
+    for (const p of perguntas) {
+      await spPost(LISTS.auditoria, {
+        id_formulario_auditoria: String(currentAuditoria.ID),
+        pergunta: p.pergunta,
+        identificacao: p.identificacao,
+      });
+    }
+    showToast(MODO_TESTE ? 'Modo teste: nada foi copiado.' : `${perguntas.length} perguntas copiadas!`);
+    await recarregarPerguntas();
+  } catch (e) {
+    showToast('Erro: ' + e.message);
   } finally {
     showLoading(false);
   }
@@ -1940,7 +2006,14 @@ async function salvarAuditoria() {
       `id_formulario_auditoria eq '${currentAuditoria.ID}'`);
 
     const setor = currentAuditoria.setor;
-    const novoStatus = document.getElementById('raStatus').value;
+    let novoStatus = document.getElementById('raStatus').value;
+    const semResposta = perguntas.filter(p => !(p.pontuacao?.Value || p.pontuacao)).length;
+    if (novoStatus !== 'Concluída' && perguntas.length && semResposta === 0) {
+      if (confirm('Todas as perguntas foram respondidas.\n\nMarcar esta auditoria como Concluída?\n(Assim o relatório em PDF e o envio por e-mail ficam liberados.)')) {
+        novoStatus = 'Concluída';
+        document.getElementById('raStatus').value = 'Concluída';
+      }
+    }
     const patch = { status: novoStatus };
 
     if (setor === 'Área Comum') {
@@ -2084,7 +2157,8 @@ async function renderListaAuditorias() {
         <div class="list-item-sub">${a.setor || ''} · ${a.auditor || '-'}</div>
         <div class="list-item-actions">
           <button class="icon-btn" onclick="event.stopPropagation();editarAuditoria(${a.ID})" title="Editar">✏️</button>
-          ${statusVal === 'Concluída' ? `<button class="icon-btn" onclick="event.stopPropagation();enviarEmail(${a.ID})" title="Enviar por e-mail">📧</button><button class="icon-btn" onclick="event.stopPropagation();exportarPDF(${a.ID})" title="Visualizar / baixar PDF">📄</button>` : ''}
+          ${statusVal === 'Concluída' ? `<button class="icon-btn" onclick="event.stopPropagation();enviarEmail(${a.ID})" title="Enviar por e-mail">📧</button>` : ''}
+          <button class="icon-btn" onclick="event.stopPropagation();exportarPDF(${a.ID})" title="Visualizar / baixar PDF">📄</button>
             ${isAdmin ? `<button class="icon-btn" style="color:var(--red)" onclick="event.stopPropagation();apagarAuditoria(${a.ID})" title="Apagar auditoria" aria-label="Apagar auditoria">🗑️</button>` : ''}
         </div>
       </div>`;
@@ -4435,13 +4509,10 @@ async function reciclarEmLotes(baseUrl, ids) {
   }
 }
 
-// Pede para digitar APAGAR (evita apagar sem querer, principalmente no tablet)
+// Confirmação simples (OK / Cancelar)
 function confirmarApagar(resumo) {
   if (!isAdmin) { showToast('Só a administradora pode apagar auditorias.'); return false; }
-  const txt = prompt(resumo + '\n\nIsso envia a auditoria para a lixeira do SharePoint.\nPara confirmar, digite APAGAR:');
-  if (txt === null) return false;
-  if (txt.trim().toUpperCase() !== 'APAGAR') { showToast('Confirmação incorreta. Nada foi apagado.'); return false; }
-  return true;
+  return confirm(resumo + '\n\nIsso envia a auditoria para a lixeira do SharePoint (dá para restaurar).\n\nClique em OK para apagar.');
 }
 
 async function apagarAuditoria(id) {
@@ -4494,8 +4565,10 @@ async function escApagarAtual() {
 // ===========================================================
 // UTILITÁRIOS
 // ===========================================================
-function showLoading(show) {
+function showLoading(show, texto) {
   document.getElementById('loading').classList[show ? 'add' : 'remove']('show');
+  const t = document.getElementById('loadingTexto');
+  if (t) t.textContent = (show && texto) ? texto : 'Carregando...';
 }
 
 let toastTimer;
