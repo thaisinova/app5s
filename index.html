@@ -318,7 +318,7 @@
       position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
       background: #333; color: white; padding: 10px 24px;
       border-radius: 24px; font-size: 14px; z-index: 3000;
-      display: none; white-space: nowrap;
+      display: none; white-space: normal; max-width: 92vw; text-align: center;
     }
     .toast.show { display: block; animation: fadeInUp 0.3s ease; }
     @keyframes fadeInUp {
@@ -1733,7 +1733,7 @@ function renderSensoTabs(perguntas, tabsId, listId, editMode) {
       else if (pont === 'NA') statusClass = 'na';
       div.innerHTML = `
         <div class="pergunta-status ${statusClass}" title="${pont || 'Sem resposta'}"></div>
-        <div class="pergunta-text">${p.pergunta}</div>
+        <div class="pergunta-text">${p.pergunta}${(ehBanheiro(currentAuditoria) && constSemLocal(p).length) ? '<div style="font-size:11px;color:#e65100;margin-top:3px;font-weight:600">⚠️ Falta informar o local (feminino/masculino). Toque em ✏️.</div>' : ''}</div>
         <div class="pergunta-actions">
           <button class="pg-btn pg-btn-ok" onclick="responderRapido(${p.ID},'Conforme')" title="Conforme">👍</button>
           <button class="pg-btn pg-btn-nok" onclick="abrirEditPergunta(${p.ID},'${escapeJs(p.pergunta)}','Não Conforme')" title="Não Conforme">👎</button>
@@ -1896,9 +1896,32 @@ let _fotosPreparando = 0;
 
 // Banheiros: a mesma pergunta vale para o feminino e o masculino. Cada não conformidade diz onde foi.
 // O local é guardado no começo do texto, ex.: "[Feminino] Lixeira sem tampa" (não precisa de coluna nova).
+function ehBanheiro(a) { return !!a && /banheiro/i.test(a.subsetor || ''); }
 function opcoesLocais() {
-  const a = currentAuditoria;
-  return (a && a.setor === 'Área Comum' && /banheiro/i.test(a.subsetor || '')) ? ['Feminino', 'Masculino', 'Ambos'] : null;
+  return ehBanheiro(currentAuditoria) ? ['Feminino', 'Masculino', 'Ambos'] : null;
+}
+
+// Constatações (descrição ou foto) de uma pergunta que ainda NÃO dizem o local
+function constSemLocal(p) {
+  const out = [];
+  NS_CONST.forEach(n => {
+    const d = String(p['descricao_constatacao' + n] || '').trim();
+    const f = p['foto' + n];
+    if (!d && !f) return;
+    if (!separarLocal(d).local) out.push(n);
+  });
+  return out;
+}
+
+// Texto de aviso para o Salvar da auditoria ('' se estiver tudo certo ou se não for banheiro)
+function textoFaltaLocal(perguntas) {
+  if (!ehBanheiro(currentAuditoria)) return '';
+  const itens = perguntas.filter(p => constSemLocal(p).length);
+  if (!itens.length) return '';
+  const total = itens.reduce((t, p) => t + constSemLocal(p).length, 0);
+  const lista = itens.slice(0, 6).map(p => '• ' + String(p.pergunta || '').slice(0, 70) + ((p.pergunta || '').length > 70 ? '…' : '')).join('\n');
+  return 'Banheiro: falta informar se é feminino, masculino ou ambos em ' + total + ' constatação(ões):\n' + lista +
+         (itens.length > 6 ? '\n• …' : '') + '\n\nToque no ✏️ da pergunta, escolha "Onde?" e salve.';
 }
 function separarLocal(txt) {
   const m = /^\[(Feminino|Masculino|Ambos)\]\s*/.exec(txt || '');
@@ -2136,9 +2159,20 @@ function apagarFotoAtual(i) {
   renderConstatacoes();
 }
 
-function marcarErroCampo(id) {
+// Mostra o erro logo abaixo do campo que falta (e também no aviso da tela)
+function erroNoCampo(id, msg) {
+  document.querySelectorAll('#constatacoes .erro-campo').forEach(e => e.remove());
   const el = document.getElementById(id);
-  if (el) { el.style.borderColor = '#c62828'; el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  if (el) {
+    el.style.borderColor = '#c62828';
+    const d = document.createElement('div');
+    d.className = 'erro-campo'; d.setAttribute('role', 'alert');
+    d.style.cssText = 'color:#c62828;font-size:12px;font-weight:600;margin-top:3px';
+    d.textContent = msg;
+    el.insertAdjacentElement('afterend', d);
+    el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  showToast(msg);
 }
 
 async function salvarPergunta() {
@@ -2155,21 +2189,18 @@ async function salvarPergunta() {
     const r = editRows[i];
     if (!tem(r)) continue;
     if (locais && !r.local) {
-      marcarErroCampo('epLocal' + i);
-      showToast(`Informe onde ocorreu a não conformidade ${i + 1} (feminino, masculino ou ambos).`);
+      erroNoCampo('epLocal' + i, `Informe onde ocorreu: banheiro feminino, masculino ou ambos.`);
       return;
     }
     if (!r.desc.trim()) {
-      marcarErroCampo('epDesc' + i);
-      showToast(`A não conformidade ${i + 1} tem foto, mas está sem descrição.`);
+      erroNoCampo('epDesc' + i, `Esta não conformidade tem foto, mas está sem descrição.`);
       return;
     }
   }
   const validas = editRows.filter(tem);
   if (pont === 'Não Conforme' && !validas.length) {
     if (!editRows.length) { novaLinhaNC(); renderConstatacoes(); }
-    marcarErroCampo('epDesc0');
-    showToast('Descreva a não conformidade. A foto sozinha não basta.');
+    erroNoCampo('epDesc0', 'Descreva a não conformidade. A foto sozinha não basta.');
     return;
   }
 
@@ -2265,6 +2296,14 @@ async function salvarAuditoria() {
       document.getElementById('raStatus').value = 'Em andamento';
       showToast(MODO_TESTE ? 'Modo teste: nada foi gravado.' : 'Guardada como Em andamento. Você pode continuar depois.');
       navigate('relacaoAuditorias');
+      return;
+    }
+
+    // Banheiro: toda constatação precisa dizer se foi no feminino, no masculino ou em ambos
+    const faltaLocal = textoFaltaLocal(perguntas);
+    if (faltaLocal) {
+      showLoading(false);
+      alert(faltaLocal);
       return;
     }
 
@@ -2490,11 +2529,15 @@ function contarPerg(lista) {
 async function anexarFotos(lista, token) {
   const fetchDataUri = url => fotoParaDataUri(url, token);
   return Promise.all(lista.map(async p => {
-    const fotos = (await Promise.all(NS_CONST.map(n => {
+    // uma entrada por constatação: descrição + local + a foto DELA (para a legenda ficar ao lado da foto certa)
+    const consts = (await Promise.all(NS_CONST.map(async n => {
+      const d = String(p[`descricao_constatacao${n}`] || '').trim();
       const url = extrairUrlFoto(p[`foto${n}`], p.ID);
-      return url ? fetchDataUri(url) : Promise.resolve(null);
+      if (!d && !url) return null;
+      const sp = separarLocal(d);
+      return { n, local: sp.local, desc: sp.desc, img: url ? await fetchDataUri(url) : null };
     }))).filter(Boolean);
-    return { ...p, _fotos: fotos };
+    return { ...p, _consts: consts, _fotos: consts.map(c => c.img).filter(Boolean) };
   }));
 }
 
@@ -2764,19 +2807,29 @@ function gerarDocPdf(R) {
   content.push({ table: { widths: ['*'], body: [[{ stack: pilha, fillColor: SOFT, margin: [10, 8, 10, 8] }]] }, layout: caixa, margin: [0, 8, 0, 0], unbreakable: true });
 
   // ---- Detalhamento (todas as perguntas: conformes e não conformes) ----
-  const detalhe = perguntas => {
+  // Cada constatação vira um bloco: a foto à esquerda e, ao lado, a legenda (onde foi + descrição).
+  const ROTULO_LOCAL = { Feminino: 'Banheiro feminino', Masculino: 'Banheiro masculino', Ambos: 'Banheiro feminino e masculino' };
+  const COR_LOCAL = { Feminino: '#AD1457', Masculino: '#1565C0', Ambos: '#555555' };
+  const blocoConst = (c, exigeLocal) => {
+    const legenda = [];
+    if (c.local) legenda.push({ text: ROTULO_LOCAL[c.local], bold: true, fontSize: 8, color: COR_LOCAL[c.local] });
+    else if (exigeLocal) legenda.push({ text: 'Local não informado', bold: true, fontSize: 8, color: LARANJA });
+    legenda.push({ text: c.desc || '—', fontSize: 8, margin: [0, legenda.length ? 1 : 0, 0, 0] });
+    if (!c.img) return { stack: legenda };
+    return { columns: [{ image: c.img, fit: [74, 92], width: 78 }, { stack: legenda, width: '*' }], columnGap: 6 };
+  };
+  const detalhe = (perguntas, nomeArea) => {
+    const exigeLocal = /banheiro/i.test(nomeArea || '');
     const body = [[th('Senso'), th('Critério avaliado'), th('Status', { alignment: 'center' }), th('Constatação / evidência')]];
     for (const p of perguntas) {
       const st = pontOf(p);
       const fill = st === 'Não Conforme' ? '#fdf1f1' : null;
-      const consts = NS_CONST.map(n => p['descricao_constatacao' + n]).filter(v => v && v.trim());
-      const pilhaC = consts.length
-        ? consts.map((v, i) => ({ text: `${i + 1}ª: ${v}`, fontSize: 8, margin: [0, 1, 0, 0] }))
-        : [{ text: '—', color: '#aaaaaa', fontSize: 8 }];
-      const fotos = (p._fotos || []).slice(0, 6);
-      for (let i = 0; i < fotos.length; i += 3) {
-        pilhaC.push({ columns: fotos.slice(i, i + 3).map(src => ({ image: src, width: 54, margin: [0, 0, 0, 0] })), columnGap: 4, margin: [0, 4, 0, 0] });
-      }
+      const pilhaC = [];
+      (p._consts || []).forEach((c, i) => {
+        if (i) pilhaC.push({ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 228, y2: 0, lineWidth: 0.4, lineColor: '#dddddd' }], margin: [0, 3, 0, 4] });
+        pilhaC.push(blocoConst(c, exigeLocal));
+      });
+      if (!pilhaC.length) pilhaC.push({ text: '—', color: '#aaaaaa', fontSize: 8 });
       const cel = c => fill ? Object.assign(c, { fillColor: fill }) : c;
       body.push([
         cel({ text: (p.identificacao || '').replace('Café - ', ''), fontSize: 8, color: GRAY }),
@@ -2785,17 +2838,17 @@ function gerarDocPdf(R) {
         cel({ stack: pilhaC })
       ]);
     }
-    return { table: { headerRows: 1, dontBreakRows: true, widths: [56, '*', 58, 190], body }, layout: caixa, margin: [0, 0, 0, 10] };
+    return { table: { headerRows: 1, dontBreakRows: true, widths: [50, '*', 54, 245], body }, layout: caixa, margin: [0, 0, 0, 10] };
   };
   content.push(titulo(`Detalhamento — ${aud.subsetor}`, { pageBreak: 'before' }));
-  content.push(detalhe(R.princ.perguntas));
+  content.push(detalhe(R.princ.perguntas, aud.subsetor));
   if (R.lab) {
     content.push(titulo('Detalhamento — Laboratório P&D'));
     content.push(R.lab.auditada ? detalhe(R.lab.perguntas) : { text: 'O laboratório não foi auditado neste mês.', fontSize: 9, color: LARANJA });
   }
   R.areas.forEach(a => {
     content.push(titulo(`Detalhamento — ${a.nome}`));
-    content.push(a.auditada ? detalhe(a.perguntas) : { text: 'Esta área comum não foi auditada neste mês.', fontSize: 9, color: LARANJA });
+    content.push(a.auditada ? detalhe(a.perguntas, a.nome) : { text: 'Esta área comum não foi auditada neste mês.', fontSize: 9, color: LARANJA });
   });
 
   content.push({ text: 'Atenciosamente,', fontSize: 9, color: '#444444', margin: [0, 10, 0, 0] });
@@ -2975,6 +3028,8 @@ async function salvarEdicaoAuditoria() {
       const perguntas = await spGet(LISTS.auditoria, `id_formulario_auditoria eq '${currentAuditoria.ID}'`);
       const falta = textoFaltaResponder(perguntas);
       if (falta) { alert(falta + '\n\nResponda todas as perguntas antes de marcar como Concluída.'); return; }
+      const faltaLocal = textoFaltaLocal(perguntas);
+      if (faltaLocal) { alert(faltaLocal); return; }
     }
     await spPatch(LISTS.formulario, currentAuditoria.ID, {
       auditor: document.getElementById('eaAuditor').value,
