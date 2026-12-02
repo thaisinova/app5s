@@ -513,7 +513,6 @@
           <option value="">-- Selecione --</option>
           <option value="Conforme">Conforme</option>
           <option value="Não Conforme">Não Conforme</option>
-          <option value="NA">NA</option>
         </select>
       </div>
       <div id="constatacoes" style="display:flex;flex-direction:column;gap:12px"></div>
@@ -1209,6 +1208,7 @@ async function spGetItem(list, id) {
 async function spPost(list, body) {
   if (MODO_TESTE) {
     console.log('[MODO TESTE] POST bloqueado:', { list, body });
+    avisarModoTeste();
     return { ID: 99999 };
   }
   const token = await getToken();
@@ -1226,9 +1226,17 @@ async function spPost(list, body) {
   return await r.json();
 }
 
+let _avisoTesteEm = 0;
+function avisarModoTeste() {
+  if (Date.now() - _avisoTesteEm < 4000) return;
+  _avisoTesteEm = Date.now();
+  showToast('Modo Teste ligado: nada foi gravado no SharePoint.');
+}
+
 async function spPatch(list, id, body) {
   if (MODO_TESTE) {
     console.log('[MODO TESTE] PATCH bloqueado:', { list, id, body });
+    avisarModoTeste();
     return;
   }
   const token = await getToken();
@@ -1540,7 +1548,14 @@ async function criarAuditoria() {
 // ===========================================================
 // TELA REALIZAR AUDITORIA
 // ===========================================================
+// Qual tela está mostrando as perguntas agora (a de realizar ou a de editar a auditoria).
+// Antes, a lista era sempre redesenhada na tela de realizar, então na tela de EDITAR o 👍 gravava,
+// mas a pergunta continuava em branco.
+let _perguntasView = { tabs: 'sensoTabs', list: 'perguntasList', edit: false };
+let _perguntasCache = [];
+
 async function initRealizarAuditoria(aud) {
+  _perguntasView = { tabs: 'sensoTabs', list: 'perguntasList', edit: false };
   currentAuditoria = aud;
   document.getElementById('raAuditor').textContent = aud.auditor || '-';
   document.getElementById('raSetor').textContent = aud.setor || '-';
@@ -1553,11 +1568,13 @@ async function initRealizarAuditoria(aud) {
 async function carregarPerguntas(formId) {
   showLoading(true);
   try {
+    await aguardarGravacoes();
     const perguntas = await spGet(LISTS.auditoria,
       `id_formulario_auditoria eq '${formId}'`);
-    const listEl = document.getElementById('perguntasList');
+    _perguntasCache = perguntas;
+    const listEl = document.getElementById(_perguntasView.list);
     if (!perguntas.length) {
-      document.getElementById('sensoTabs').innerHTML = '';
+      document.getElementById(_perguntasView.tabs).innerHTML = '';
       listEl.innerHTML = `<div class="card" style="text-align:center">
         <div style="font-size:14px;margin-bottom:8px">Ainda não há perguntas nesta auditoria.</div>
         <div style="font-size:12px;color:#888;margin-bottom:10px">O sistema copia as perguntas automaticamente (leva cerca de 1 minuto). Toque em 🔄 para atualizar.</div>
@@ -1565,7 +1582,7 @@ async function carregarPerguntas(formId) {
       </div>`;
       return;
     }
-    renderSensoTabs(perguntas, 'sensoTabs', 'perguntasList', false);
+    renderSensoTabs(perguntas, _perguntasView.tabs, _perguntasView.list, _perguntasView.edit);
     // Aviso se houver perguntas repetidas (mesmo senso + mesmo texto)
     const vistos = new Set(); let repetidas = 0;
     perguntas.forEach(p => { const k = (p.identificacao || '') + '|' + (p.pergunta || ''); if (vistos.has(k)) repetidas++; else vistos.add(k); });
@@ -1633,7 +1650,20 @@ function renderSensoTabs(perguntas, tabsId, listId, editMode) {
   const sensos = sensosDasPerguntas(setor, perguntas);
 
   const tabsEl = document.getElementById(tabsId);
-  if (tabsEl) tabsEl.innerHTML = '';
+  if (tabsEl) {
+    const totalP = perguntas.length;
+    const respP = perguntas.filter(p => p.pontuacao?.Value || p.pontuacao).length;
+    const confP = perguntas.filter(p => (p.pontuacao?.Value || p.pontuacao) === 'Conforme').length;
+    const ncP = perguntas.filter(p => (p.pontuacao?.Value || p.pontuacao) === 'Não Conforme').length;
+    const pct = totalP ? Math.round(respP / totalP * 100) : 0;
+    tabsEl.innerHTML = `<div style="flex:1 0 100%;box-sizing:border-box;background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:10px 12px;margin-bottom:4px">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;gap:8px;flex-wrap:wrap">
+        <b>${respP} de ${totalP} respondidas</b>
+        <span><span style="color:#2e7d32;font-weight:700">${confP} conformes</span> · <span style="color:#c62828;font-weight:700">${ncP} não conformes</span></span>
+      </div>
+      <div style="height:6px;background:#e3e3e3;border-radius:3px;margin-top:7px;overflow:hidden"><div style="height:6px;width:${pct}%;background:${respP === totalP ? '#2e7d32' : '#B80000'}"></div></div>
+    </div>`;
+  }
 
   const listEl = document.getElementById(listId);
   listEl.innerHTML = '';
@@ -1664,7 +1694,7 @@ function renderSensoTabs(perguntas, tabsId, listId, editMode) {
         <div class="pergunta-actions">
           <button class="pg-btn pg-btn-ok" onclick="responderRapido(${p.ID},'Conforme')" title="Conforme">👍</button>
           <button class="pg-btn pg-btn-nok" onclick="abrirEditPergunta(${p.ID},'${escapeJs(p.pergunta)}','Não Conforme')" title="Não Conforme">👎</button>
-          <button class="pg-btn pg-btn-na" onclick="abrirEditPergunta(${p.ID},'${escapeJs(p.pergunta)}','${escapeJs(pont)}')" title="Detalhar / NA">✏️</button>
+          <button class="pg-btn pg-btn-na" onclick="abrirEditPergunta(${p.ID},'${escapeJs(p.pergunta)}','${escapeJs(pont)}')" title="Detalhar (descrição e fotos)">✏️</button>
           <button class="pg-btn" style="background:#eee;color:#888" onclick="limparResposta(${p.ID})" title="Apagar resposta">🗑️</button>
         </div>`;
       listEl.appendChild(div);
@@ -1697,7 +1727,7 @@ function renderPerguntasSenso(perguntas, senso, container, editMode) {
       <div class="pergunta-actions">
         <button class="pg-btn pg-btn-ok" onclick="responderRapido(${p.ID},'Conforme')" title="Conforme">👍</button>
         <button class="pg-btn pg-btn-nok" onclick="abrirEditPergunta(${p.ID},'${escapeJs(p.pergunta)}','Não Conforme')" title="Não Conforme — adicionar justificativa">👎</button>
-        <button class="pg-btn pg-btn-na" onclick="abrirEditPergunta(${p.ID},'${escapeJs(p.pergunta)}','${escapeJs(pont)}')" title="Detalhar / NA">✏️</button>
+        <button class="pg-btn pg-btn-na" onclick="abrirEditPergunta(${p.ID},'${escapeJs(p.pergunta)}','${escapeJs(pont)}')" title="Detalhar (descrição e fotos)">✏️</button>
         <button class="pg-btn" style="background:#eee;color:#888" onclick="limparResposta(${p.ID})" title="Apagar resposta">🗑️</button>
       </div>`;
     container.appendChild(div);
@@ -1733,15 +1763,39 @@ async function limparResposta(pergId) {
   }
 }
 
+// Gravações em andamento (o app espera todas terminarem antes de salvar/concluir/gerar relatório)
+const _gravacoes = new Set();
+async function aguardarGravacoes() {
+  if (_gravacoes.size) await Promise.allSettled([..._gravacoes]);
+}
+
+function redesenharPerguntas() {
+  renderSensoTabs(_perguntasCache, _perguntasView.tabs, _perguntasView.list, _perguntasView.edit);
+}
+
 async function responderRapido(pergId, pontuacao) {
-  showLoading(true);
-  try {
-    await spPatch(LISTS.auditoria, pergId, { pontuacao: pontuacao });
-    await recarregarPerguntas();
-  } catch (e) {
-    showToast('Erro: ' + e.message);
-    showLoading(false);
+  if (MODO_TESTE) {
+    showToast('Modo Teste ligado: a resposta NÃO foi gravada. Desligue o 🧪 para responder de verdade.');
+    return;
   }
+  const p = _perguntasCache.find(x => Number(x.ID) === Number(pergId));
+  if (!p) {                       // plano B: não achou na memória, usa o jeito antigo
+    showLoading(true);
+    try { await spPatch(LISTS.auditoria, pergId, { pontuacao }); await recarregarPerguntas(); }
+    catch (e) { showToast('Erro: ' + e.message); showLoading(false); }
+    return;
+  }
+  const anterior = p.pontuacao;
+  p.pontuacao = pontuacao;        // marca na hora, antes de gravar
+  redesenharPerguntas();
+  const tarefa = spPatch(LISTS.auditoria, pergId, { pontuacao })
+    .catch(e => {
+      p.pontuacao = anterior;     // não gravou: desfaz a marcação e avisa
+      redesenharPerguntas();
+      showToast('Não foi possível gravar esta resposta. Tente de novo. (' + (e.message || e).toString().slice(0, 80) + ')');
+    })
+    .finally(() => _gravacoes.delete(tarefa));
+  _gravacoes.add(tarefa);
 }
 
 
@@ -2027,20 +2081,21 @@ async function salvarPergunta() {
   }
 }
 
-// Devolve um texto com o que falta responder ('' se estiver tudo respondido). "NA" conta como respondida.
+// Devolve um texto com o que falta responder ('' se estiver tudo respondido).
 function textoFaltaResponder(perguntas) {
   const sem = perguntas.filter(p => !(p.pontuacao?.Value || p.pontuacao));
   if (!sem.length) return '';
   const por = {};
   sem.forEach(p => { const k = (p.identificacao || 'Sem senso').replace('Café - ', ''); por[k] = (por[k] || 0) + 1; });
   const det = Object.entries(por).map(([k, n]) => `${k}: ${n}`).join(' · ');
-  return `Faltam responder ${sem.length} pergunta(s) (${det}).\n\nResponda todas as perguntas (use "NA" se não se aplica) antes de marcar a auditoria como Concluída.`;
+  return `Faltam responder ${sem.length} pergunta(s) (${det}).\n\nResponda todas as perguntas antes de marcar a auditoria como Concluída.`;
 }
 
 async function salvarAuditoria() {
   if (!currentAuditoria) return;
   showLoading(true);
   try {
+    await aguardarGravacoes();
     // Calcular totais
     const perguntas = await spGet(LISTS.auditoria,
       `id_formulario_auditoria eq '${currentAuditoria.ID}'`);
@@ -2301,6 +2356,7 @@ function ordenarPorSenso(setor, lista) {
 
 // Monta todos os dados do relatório de uma auditoria
 async function montarRelatorio(id) {
+  await aguardarGravacoes();
   if (!cacheSetores.length) await carregarCacheSetores();
   const aud = await spGetItem(LISTS.formulario, id);
   const token = await getToken();
@@ -2748,22 +2804,15 @@ async function initEditarAuditoria(aud) {
   document.getElementById('eaSubsetor').value = aud.subsetor || '';
   document.getElementById('eaStatus').value = aud.status?.Value || aud.status || 'Criada';
 
-  showLoading(true);
-  try {
-    const perguntas = await spGet(LISTS.auditoria,
-      `id_formulario_auditoria eq '${aud.ID}'`);
-    renderSensoTabs(perguntas, 'sensoTabsEdit', 'perguntasListEdit', true);
-  } catch (e) {
-    showToast('Erro: ' + e.message);
-  } finally {
-    showLoading(false);
-  }
+  _perguntasView = { tabs: 'sensoTabsEdit', list: 'perguntasListEdit', edit: true };
+  await carregarPerguntas(aud.ID);
 }
 
 async function salvarEdicaoAuditoria() {
   if (!currentAuditoria) return;
   showLoading(true);
   try {
+    await aguardarGravacoes();
     if (document.getElementById('eaStatus').value === 'Concluída') {
       const perguntas = await spGet(LISTS.auditoria, `id_formulario_auditoria eq '${currentAuditoria.ID}'`);
       const falta = textoFaltaResponder(perguntas);
