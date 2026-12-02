@@ -509,7 +509,7 @@
       </div>
       <div class="field">
         <label>Pontuação</label>
-        <select id="epPontuacao">
+        <select id="epPontuacao" onchange="epPontChange()">
           <option value="">-- Selecione --</option>
           <option value="Conforme">Conforme</option>
           <option value="Não Conforme">Não Conforme</option>
@@ -1133,6 +1133,7 @@ async function login() {
 }
 
 async function logout() {
+  try { sessionStorage.removeItem('app5s_tela'); sessionStorage.removeItem('app5s_motivo'); } catch (e) {}
   await msalInstance.logoutPopup();
   currentUser = null;
   isAdmin = false;
@@ -1152,7 +1153,9 @@ async function getToken() {
     _spTokExp = resp.expiresOn ? new Date(resp.expiresOn).getTime() : Date.now() + 30 * 60000;
     return _spTok;
   } catch {
+    try { sessionStorage.setItem('app5s_motivo', 'a sessão Microsoft precisou ser renovada'); } catch (e) {}
     await msalInstance.acquireTokenRedirect({ scopes: SP_SCOPES, account: currentUser });
+    return await new Promise(() => {});   // a página está saindo para renovar o login; não segue com token vazio
   }
 }
 
@@ -1164,7 +1167,9 @@ async function getGraphToken() {
     _grTokExp = resp.expiresOn ? new Date(resp.expiresOn).getTime() : Date.now() + 30 * 60000;
     return _grTok;
   } catch {
+    try { sessionStorage.setItem('app5s_motivo', 'a sessão Microsoft precisou ser renovada'); } catch (e) {}
     await msalInstance.acquireTokenRedirect({ scopes: GRAPH_SCOPES, account: currentUser });
+    return await new Promise(() => {});
   }
 }
 
@@ -1308,7 +1313,21 @@ async function initApp() {
       carregarCacheAuditores(),
     ]);
 
-    navigate('home');
+    // Reinício inesperado: volta para a auditoria em que estava
+    const volta = lerTelaSalva();
+    if (volta) {
+      try {
+        currentAuditoria = await spGetItem(LISTS.formulario, volta.id);
+        navigate(volta.screen);
+        let motivo = '';
+        try { motivo = sessionStorage.getItem('app5s_motivo') || ''; sessionStorage.removeItem('app5s_motivo'); } catch (e) {}
+        showToast('O app reiniciou' + (motivo ? ' (' + motivo + ')' : '') + '. Você voltou para a mesma auditoria; suas respostas estão guardadas.');
+      } catch (e) {
+        navigate('home');
+      }
+    } else {
+      navigate('home');
+    }
   } catch (e) {
     showToast('Erro ao iniciar: ' + e.message);
   } finally {
@@ -1363,7 +1382,29 @@ async function carregarCachePerguntas() {
 // ===========================================================
 // NAVEGAÇÃO
 // ===========================================================
+// Guarda em que auditoria a pessoa está. Se a página reiniciar sozinha (ex.: a sessão Microsoft
+// precisou ser renovada, ou o tablet recarregou a aba), o app volta para a mesma auditoria.
+function lembrarTela(screen) {
+  try {
+    if ((screen === 'realizarAuditoria' || screen === 'editarAuditoria') && currentAuditoria && currentAuditoria.ID) {
+      sessionStorage.setItem('app5s_tela', JSON.stringify({ screen, id: currentAuditoria.ID, t: Date.now() }));
+    } else {
+      sessionStorage.removeItem('app5s_tela');
+    }
+  } catch (e) { /* sem sessionStorage: segue sem lembrar */ }
+}
+
+function lerTelaSalva() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem('app5s_tela') || 'null');
+    if (!v || !v.id || (Date.now() - v.t) > 4 * 3600 * 1000) return null;
+    if (v.screen !== 'realizarAuditoria' && v.screen !== 'editarAuditoria') return null;
+    return v;
+  } catch (e) { return null; }
+}
+
 function navigate(screen, param) {
+  lembrarTela(screen);
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   const el = document.getElementById('screen-' + screen);
   if (el) el.classList.add('active');
@@ -1571,6 +1612,8 @@ async function carregarPerguntas(formId) {
     await aguardarGravacoes();
     const perguntas = await spGet(LISTS.auditoria,
       `id_formulario_auditoria eq '${formId}'`);
+    // se alguma resposta ainda está sendo gravada, a marcação dela não pode sumir da tela
+    perguntas.forEach(q => { if (_pendentes.has(Number(q.ID))) q.pontuacao = _pendentes.get(Number(q.ID)); });
     _perguntasCache = perguntas;
     const listEl = document.getElementById(_perguntasView.list);
     if (!perguntas.length) {
@@ -1765,6 +1808,7 @@ async function limparResposta(pergId) {
 
 // Gravações em andamento (o app espera todas terminarem antes de salvar/concluir/gerar relatório)
 const _gravacoes = new Set();
+const _pendentes = new Map();   // pergunta -> resposta que está sendo gravada agora
 async function aguardarGravacoes() {
   if (_gravacoes.size) await Promise.allSettled([..._gravacoes]);
 }
@@ -1787,6 +1831,7 @@ async function responderRapido(pergId, pontuacao) {
   }
   const anterior = p.pontuacao;
   p.pontuacao = pontuacao;        // marca na hora, antes de gravar
+  _pendentes.set(Number(pergId), pontuacao);
   redesenharPerguntas();
   const tarefa = spPatch(LISTS.auditoria, pergId, { pontuacao })
     .catch(e => {
@@ -1794,7 +1839,7 @@ async function responderRapido(pergId, pontuacao) {
       redesenharPerguntas();
       showToast('Não foi possível gravar esta resposta. Tente de novo. (' + (e.message || e).toString().slice(0, 80) + ')');
     })
-    .finally(() => _gravacoes.delete(tarefa));
+    .finally(() => { _gravacoes.delete(tarefa); _pendentes.delete(Number(pergId)); });
   _gravacoes.add(tarefa);
 }
 
@@ -1837,64 +1882,152 @@ async function getFotosFolder() {
 // fotosNovas[n] = File para o slot n (0-based, foto1-foto5)
 let fotosNovas = {};
 
+// ===========================================================
+// NÃO CONFORMIDADES DA PERGUNTA (descrição + foto)
+// Em vez de 5 campos fixos, a pessoa toca em "Adicionar não conformidade" quando precisa.
+// O SharePoint tem 5 colunas de descrição e 5 de foto por pergunta; por isso o limite abaixo.
+// Para permitir mais, é preciso criar as colunas 6, 7... na lista e aumentar MAX_CONST.
+// ===========================================================
+const MAX_CONST = 5;
+const NS_CONST = Array.from({ length: MAX_CONST }, (_, k) => k + 1);
+let editRows = [];            // linhas mostradas na janela: { slot, desc, local, fotoRaw, fotoUrl, file, preview, apagarFoto }
+let editOrig = new Set();     // números das colunas que já tinham algo gravado
+let _fotosPreparando = 0;
+
+// Banheiros: a mesma pergunta vale para o feminino e o masculino. Cada não conformidade diz onde foi.
+// O local é guardado no começo do texto, ex.: "[Feminino] Lixeira sem tampa" (não precisa de coluna nova).
+function opcoesLocais() {
+  const a = currentAuditoria;
+  return (a && a.setor === 'Área Comum' && /banheiro/i.test(a.subsetor || '')) ? ['Feminino', 'Masculino', 'Ambos'] : null;
+}
+function separarLocal(txt) {
+  const m = /^\[(Feminino|Masculino|Ambos)\]\s*/.exec(txt || '');
+  return m ? { local: m[1], desc: (txt || '').slice(m[0].length) } : { local: '', desc: txt || '' };
+}
+
+function proximoSlotLivre() {
+  const usados = new Set(editRows.map(r => r.slot));
+  for (const n of NS_CONST) if (!usados.has(n)) return n;
+  return null;
+}
+
+function sincronizarLinhas() {      // guarda o que foi digitado antes de redesenhar a janela
+  editRows.forEach((r, i) => {
+    const d = document.getElementById('epDesc' + i); if (d) r.desc = d.value;
+    const l = document.getElementById('epLocal' + i); if (l) r.local = l.value;
+  });
+}
+
+function novaLinhaNC() {
+  const slot = proximoSlotLivre();
+  if (!slot) { showToast(`Máximo de ${MAX_CONST} não conformidades por pergunta.`); return false; }
+  editRows.push({ slot, desc: '', local: '', fotoRaw: '', fotoUrl: null, file: null, preview: '', apagarFoto: false });
+  return true;
+}
+
+function adicionarLinhaNC() {
+  sincronizarLinhas();
+  if (!novaLinhaNC()) return;
+  renderConstatacoes();
+  const d = document.getElementById('epDesc' + (editRows.length - 1));
+  if (d) { d.focus(); d.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+}
+
+function removerLinhaNC(i) {
+  sincronizarLinhas();
+  const r = editRows[i]; if (!r) return;
+  const temAlgo = r.desc.trim() || r.file || (r.fotoRaw && !r.apagarFoto);
+  if (temAlgo && !confirm('Remover esta não conformidade?')) return;
+  editRows.splice(i, 1);
+  renderConstatacoes();
+}
+
+function epPontChange() {
+  sincronizarLinhas();
+  if (document.getElementById('epPontuacao').value === 'Não Conforme' && !editRows.length) novaLinhaNC();
+  renderConstatacoes();
+}
+
 async function abrirEditPergunta(id, texto, pontuacao) {
   fotosNovas = {};
+  editRows = []; editOrig = new Set();
   document.getElementById('epPerguntaText').textContent = texto;
   document.getElementById('epPontuacao').value = pontuacao || '';
-
   const container = document.getElementById('constatacoes');
   container.innerHTML = '<div style="padding:12px;color:#888;font-size:14px">Carregando...</div>';
   document.getElementById('modalEditPergunta').classList.add('open');
 
+  let item = {}, falhou = false;
   try {
     const token = await getToken();
-    const r = await fetch(`${spListUrl(LISTS.auditoria)}/items(${id})?$select=ID,pontuacao,descricao_constatacao1,descricao_constatacao2,descricao_constatacao3,descricao_constatacao4,descricao_constatacao5,foto1,foto2,foto3,foto4,foto5`, {
+    const campos = ['ID', 'pontuacao'];
+    NS_CONST.forEach(n => campos.push('descricao_constatacao' + n, 'foto' + n));
+    const r = await fetch(`${spListUrl(LISTS.auditoria)}/items(${id})?$select=${campos.join(',')}`, {
       headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json;odata=nometadata' }
     });
-    const item = await r.json();
-    currentPergunta = { id, item };
-    renderConstatacoes(item);
-  } catch {
-    currentPergunta = { id, item: {} };
-    renderConstatacoes({});
+    if (r.ok) item = await r.json(); else falhou = true;
+  } catch (e) { falhou = true; }
+  // se não deu para ler o que já estava gravado, NÃO deixa salvar (para não apagar nada sem querer)
+  currentPergunta = { id, item, falhou };
+
+  for (const n of NS_CONST) {
+    const d = item['descricao_constatacao' + n] || '';
+    const f = item['foto' + n] || '';
+    if (!String(d).trim() && !f) continue;
+    editOrig.add(n);
+    const sp = separarLocal(d);
+    editRows.push({ slot: n, desc: sp.desc, local: sp.local, fotoRaw: f, fotoUrl: extrairUrlFoto(f, id), file: null, preview: '', apagarFoto: false });
   }
+  if (document.getElementById('epPontuacao').value === 'Não Conforme' && !editRows.length) novaLinhaNC();
+  renderConstatacoes();
+  if (falhou) showToast('Não consegui ler os dados desta pergunta. Feche e abra de novo.');
 }
 
-function renderConstatacoes(item) {
+function renderConstatacoes() {
   const container = document.getElementById('constatacoes');
-  container.innerHTML = '';
-  for (let n = 1; n <= 5; n++) {
-    const descVal = item[`descricao_constatacao${n}`] || '';
-    const fotoRaw = item[`foto${n}`] || '';
-    const fotoApiUrl = extrairUrlFoto(fotoRaw, currentPergunta?.id);
-    const div = document.createElement('div');
-    div.style.cssText = 'background:#f7f7f7;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px';
-    div.innerHTML = `
-      <div style="font-size:12px;font-weight:600;color:#555">Constatação ${n}</div>
-      <textarea id="desc${n}" rows="2" placeholder="Descreva a situação (obrigatório se houver foto ou não conformidade)..."
-        style="width:100%;border:1px solid #ddd;border-radius:6px;padding:6px;font-size:13px;resize:vertical;box-sizing:border-box">${escapeHtml(descVal)}</textarea>
-      <div id="fotoSlot${n}" style="display:flex;align-items:center;gap:8px">
-        ${fotoApiUrl
-          ? `<div style="position:relative;flex-shrink:0">
-               <img id="fotoThumb${n}" src="" alt="Carregando..." onclick="abrirLightbox(${n})"
-                 style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid #ddd;cursor:pointer;background:#eee">
-               <button onclick="excluirFotoSlot(${currentPergunta.id},'foto${n}')"
-                 style="position:absolute;top:-6px;right:-6px;background:var(--red);color:white;border:none;border-radius:50%;width:20px;height:20px;cursor:pointer;font-size:12px">✕</button>
-             </div>`
-          : `<label style="cursor:pointer;display:flex;align-items:center;gap:6px;background:white;border:1px dashed #bbb;border-radius:8px;padding:6px 10px;font-size:12px">
-               📷 Foto
-               <input type="file" accept="image/*" capture="environment" style="display:none" onchange="selecionarFoto(this,${n})">
-             </label>
-             <label style="cursor:pointer;display:flex;align-items:center;gap:6px;background:white;border:1px dashed #bbb;border-radius:8px;padding:6px 10px;font-size:12px">
-               🖼️ Galeria
-               <input type="file" accept="image/*" style="display:none" onchange="selecionarFoto(this,${n})">
-             </label>
-             <span id="fotoNome${n}" style="font-size:11px;color:#888"></span>`
-        }
-      </div>`;
-    container.appendChild(div);
-    if (fotoApiUrl) carregarFotoThumb(fotoApiUrl, n);
-  }
+  const locais = opcoesLocais();
+  const btn = 'style="cursor:pointer;display:flex;align-items:center;gap:6px;background:white;border:1px dashed #bbb;border-radius:8px;padding:8px 12px;font-size:13px"';
+  let html = '';
+  editRows.forEach((r, i) => {
+    let foto;
+    if (r.file) {
+      foto = `<div style="position:relative;flex-shrink:0">
+        <img src="${r.preview}" alt="Foto" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid var(--green)">
+        <button type="button" onclick="removerFotoNova(${i})" aria-label="Remover foto"
+          style="position:absolute;top:-6px;right:-6px;background:var(--red);color:white;border:none;border-radius:50%;width:22px;height:22px;cursor:pointer;font-size:12px">✕</button></div>`;
+    } else if (r.fotoRaw && !r.apagarFoto && r.fotoUrl) {
+      foto = `<div style="position:relative;flex-shrink:0">
+        <img id="fotoThumb${i}" src="" alt="Carregando..." onclick="abrirLightbox(${i})"
+          style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid #ddd;cursor:pointer;background:#eee">
+        <button type="button" onclick="apagarFotoAtual(${i})" aria-label="Excluir foto"
+          style="position:absolute;top:-6px;right:-6px;background:var(--red);color:white;border:none;border-radius:50%;width:22px;height:22px;cursor:pointer;font-size:12px">✕</button></div>`;
+    } else {
+      foto = `<label ${btn}>📷 Foto
+          <input type="file" accept="image/*" capture="environment" style="display:none" onchange="selecionarFoto(this,${i})"></label>
+        <label ${btn}>🖼️ Galeria
+          <input type="file" accept="image/*" style="display:none" onchange="selecionarFoto(this,${i})"></label>
+        <span id="fotoNome${i}" style="font-size:11px;color:#888">Foto opcional</span>`;
+    }
+    html += `<div style="background:#f7f7f7;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:13px;font-weight:700;color:#555">Não conformidade ${i + 1}</span>
+        <button type="button" class="icon-btn" style="width:32px;height:32px;font-size:16px" onclick="removerLinhaNC(${i})" aria-label="Remover esta não conformidade">🗑️</button>
+      </div>
+      ${locais ? `<div><label for="epLocal${i}" style="font-size:12px;font-weight:600;color:#555;display:block;margin-bottom:3px">Onde? <span style="color:#c62828">*</span></label>
+        <select id="epLocal${i}" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:14px;background:#fff">
+          <option value="">-- Selecione --</option>
+          ${locais.map(l => `<option value="${l}" ${r.local === l ? 'selected' : ''}>${l === 'Ambos' ? 'Ambos (feminino e masculino)' : 'Banheiro ' + l.toLowerCase()}</option>`).join('')}
+        </select></div>` : ''}
+      <textarea id="epDesc${i}" rows="2" placeholder="Descreva a não conformidade (obrigatório)"
+        style="width:100%;border:1px solid #ddd;border-radius:6px;padding:8px;font-size:14px;resize:vertical;box-sizing:border-box">${escapeHtml(r.desc)}</textarea>
+      <div id="fotoSlot${i}" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${foto}</div>
+    </div>`;
+  });
+  const cheio = editRows.length >= MAX_CONST;
+  html += `<button type="button" class="btn btn-sm btn-outline" style="margin:0" onclick="adicionarLinhaNC()" ${cheio ? 'disabled' : ''}>➕ Adicionar não conformidade</button>`;
+  if (cheio) html += `<div style="font-size:11px;color:#888;text-align:center">Máximo de ${MAX_CONST} por pergunta.</div>`;
+  container.innerHTML = html;
+  editRows.forEach((r, i) => { if (r.fotoRaw && !r.apagarFoto && !r.file && r.fotoUrl) carregarFotoThumb(r.fotoUrl, i); });
 }
 
 async function carregarFotoThumb(url, n) {
@@ -1972,111 +2105,116 @@ async function fotoParaDataUri(url, token, maxLado = 500) {
   } catch { return null; }
 }
 
-async function selecionarFoto(input, n) {
-  const original = input.files[0];
+async function selecionarFoto(input, i) {
+  const original = input.files && input.files[0];
   if (!original) return;
-  const nomeEl = document.getElementById(`fotoNome${n}`);
+  sincronizarLinhas();
+  const r = editRows[i]; if (!r) return;
+  const nomeEl = document.getElementById(`fotoNome${i}`);
   if (nomeEl) nomeEl.textContent = 'Preparando foto...';
-  const file = await reduzirImagem(original);
-  fotosNovas[n] = file;
-
-  // Mostra miniatura inline (sem ler a foto inteira para a memória)
-  const slot = document.getElementById(`fotoSlot${n}`);
-  slot.querySelectorAll('label').forEach(l => l.style.display = 'none');
-  const img = document.createElement('img');
-  img.src = URL.createObjectURL(file);
-  img.style.cssText = 'width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid var(--green)';
-  slot.insertBefore(img, slot.firstChild);
-  if (nomeEl) nomeEl.textContent = '';
-  input.value = '';
+  _fotosPreparando++;
+  try {
+    const file = await reduzirImagem(original);
+    r.file = file; r.preview = URL.createObjectURL(file); r.apagarFoto = false;
+  } finally { _fotosPreparando--; }
+  sincronizarLinhas();
+  renderConstatacoes();
 }
 
-async function excluirFotoSlot(itemId, slotName) {
+function removerFotoNova(i) {
+  sincronizarLinhas();
+  const r = editRows[i]; if (!r) return;
+  r.file = null; r.preview = '';
+  renderConstatacoes();
+}
+
+function apagarFotoAtual(i) {
   if (!confirm('Excluir esta foto?')) return;
-  showLoading(true);
-  try {
-    await spPatch(LISTS.auditoria, itemId, { [slotName]: null });
-    currentPergunta.item[slotName] = null;
-    showToast('Foto removida!');
-    renderConstatacoes(currentPergunta.item);
-  } catch (e) {
-    showToast('Erro ao remover foto: ' + e.message);
-  } finally {
-    showLoading(false);
-  }
+  sincronizarLinhas();
+  const r = editRows[i]; if (!r) return;
+  r.apagarFoto = true;          // só some de verdade quando a resposta for salva
+  renderConstatacoes();
+}
+
+function marcarErroCampo(id) {
+  const el = document.getElementById(id);
+  if (el) { el.style.borderColor = '#c62828'; el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
 }
 
 async function salvarPergunta() {
   const pont = document.getElementById('epPontuacao').value;
   if (!pont) { showToast('Selecione uma pontuação'); return; }
+  if (currentPergunta?.falhou) { showToast('Não consegui ler os dados desta pergunta. Feche e abra de novo.'); return; }
+  if (_fotosPreparando > 0) { showToast('Aguarde a foto ficar pronta e toque em Salvar de novo.'); return; }
+  sincronizarLinhas();
+  const locais = opcoesLocais();
+  const tem = r => !!(r.desc.trim() || r.file || (r.fotoRaw && !r.apagarFoto));
 
-  // Descrição obrigatória: toda foto precisa de descrição e toda não conformidade precisa de pelo menos uma
-  const descs = [1, 2, 3, 4, 5].map(n => (document.getElementById(`desc${n}`)?.value || '').trim());
-  descs.forEach((d, i) => { const el = document.getElementById(`desc${i + 1}`); if (el) el.style.borderColor = '#ddd'; });
-  for (let n = 1; n <= 5; n++) {
-    const temFoto = !!fotosNovas[n] || !!(currentPergunta?.item?.[`foto${n}`]);
-    if (temFoto && !descs[n - 1]) {
-      const el = document.getElementById(`desc${n}`);
-      if (el) { el.style.borderColor = '#c62828'; el.focus(); }
-      showToast(`A constatação ${n} tem foto, mas está sem descrição.`);
+  // Descrição obrigatória: foto sozinha não vale, e não conformidade precisa de pelo menos uma descrição
+  for (let i = 0; i < editRows.length; i++) {
+    const r = editRows[i];
+    if (!tem(r)) continue;
+    if (locais && !r.local) {
+      marcarErroCampo('epLocal' + i);
+      showToast(`Informe onde ocorreu a não conformidade ${i + 1} (feminino, masculino ou ambos).`);
+      return;
+    }
+    if (!r.desc.trim()) {
+      marcarErroCampo('epDesc' + i);
+      showToast(`A não conformidade ${i + 1} tem foto, mas está sem descrição.`);
       return;
     }
   }
-  if (pont === 'Não Conforme' && !descs.some(Boolean)) {
-    const el = document.getElementById('desc1');
-    if (el) { el.style.borderColor = '#c62828'; el.focus(); }
+  const validas = editRows.filter(tem);
+  if (pont === 'Não Conforme' && !validas.length) {
+    if (!editRows.length) { novaLinhaNC(); renderConstatacoes(); }
+    marcarErroCampo('epDesc0');
     showToast('Descreva a não conformidade. A foto sozinha não basta.');
     return;
   }
 
+  if (MODO_TESTE) { closeModal('modalEditPergunta'); avisarModoTeste(); return; }
+
   showLoading(true);
-  closeModal('modalEditPergunta');
   try {
-    const patch = { pontuacao: pont };
-    for (let n = 1; n <= 5; n++) {
-      const el = document.getElementById(`desc${n}`);
-      if (el) patch[`descricao_constatacao${n}`] = el.value || null;
-    }
-
-    // Upload fotos novas e salvar URL nos slots correspondentes
     const token = await getToken();
-
-    for (const [nStr, foto] of Object.entries(fotosNovas)) {
-      const n = Number(nStr);
-      const nomeArquivo = `aud_${currentPergunta.id}_f${n}_${Date.now()}.${foto.name.split('.').pop().replace(/[^a-z0-9]/gi,'') || 'jpg'}`;
-      const buffer = await foto.arrayBuffer();
-      const folder = await getFotosFolder();
-      const uploadUrl = `${CONFIG.spSite}/_api/web/GetFolderByServerRelativeUrl('${folder}')/Files/add(overwrite=true,url='${nomeArquivo}')`;
-      const resp = await fetch(uploadUrl, {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + token,
-          'Accept': 'application/json;odata=nometadata',
-          'Content-Type': 'application/octet-stream',
-        },
-        body: buffer
-      });
-      if (resp.ok) {
-        const fileData = await resp.json();
-        const serverRelativeUrl = fileData.ServerRelativeUrl;
-      const fileName = serverRelativeUrl.split('/').pop();
-      // Thumbnail field exige JSON serializado como string
-      patch[`foto${n}`] = JSON.stringify({
-        type: 'thumbnail',
-        fileName: fileName,
-        fieldName: `foto${n}`,
-        serverUrl: 'https://inovaeletronicos.sharepoint.com',
-        serverRelativeUrl: serverRelativeUrl
-      });
+    const patch = { pontuacao: pont };
+    const usados = new Set();
+    for (const r of validas) {
+      usados.add(r.slot);
+      patch['descricao_constatacao' + r.slot] = (r.local ? `[${r.local}] ` : '') + r.desc.trim();
+      if (r.file) {
+        const ext = ((r.file.name || 'foto.jpg').split('.').pop() || 'jpg').replace(/[^a-z0-9]/gi, '') || 'jpg';
+        const nomeArquivo = `aud_${currentPergunta.id}_f${r.slot}_${Date.now()}.${ext}`;
+        const folder = await getFotosFolder();
+        const resp = await fetch(`${CONFIG.spSite}/_api/web/GetFolderByServerRelativeUrl('${folder}')/Files/add(overwrite=true,url='${nomeArquivo}')`, {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json;odata=nometadata', 'Content-Type': 'application/octet-stream' },
+          body: await r.file.arrayBuffer()
+        });
+        if (!resp.ok) throw new Error(`não foi possível enviar a foto da não conformidade ${editRows.indexOf(r) + 1}. Tente de novo.`);
+        const serverRelativeUrl = (await resp.json()).ServerRelativeUrl;
+        // Thumbnail field exige JSON serializado como string
+        patch['foto' + r.slot] = JSON.stringify({
+          type: 'thumbnail', fileName: serverRelativeUrl.split('/').pop(), fieldName: 'foto' + r.slot,
+          serverUrl: 'https://inovaeletronicos.sharepoint.com', serverRelativeUrl
+        });
+      } else if (r.apagarFoto) {
+        patch['foto' + r.slot] = null;
       }
     }
-    fotosNovas = {};
-
+    // colunas que ficaram sem linha são limpas (descrição e, se tinham, a foto)
+    for (const n of NS_CONST) {
+      if (usados.has(n)) continue;
+      patch['descricao_constatacao' + n] = null;
+      if (editOrig.has(n)) patch['foto' + n] = null;
+    }
     await spPatch(LISTS.auditoria, currentPergunta.id, patch);
+    closeModal('modalEditPergunta');
     await recarregarPerguntas();
     showToast('Resposta salva!');
   } catch (e) {
-    showToast('Erro: ' + e.message);
+    showToast('Erro: ' + e.message);     // a janela continua aberta para tentar de novo
     showLoading(false);
   }
 }
@@ -2088,7 +2226,7 @@ function textoFaltaResponder(perguntas) {
   const por = {};
   sem.forEach(p => { const k = (p.identificacao || 'Sem senso').replace('Café - ', ''); por[k] = (por[k] || 0) + 1; });
   const det = Object.entries(por).map(([k, n]) => `${k}: ${n}`).join(' · ');
-  return `Faltam responder ${sem.length} pergunta(s) (${det}).\n\nResponda todas as perguntas antes de marcar a auditoria como Concluída.`;
+  return `Faltam responder ${sem.length} pergunta(s) (${det}).`;
 }
 
 async function salvarAuditoria() {
@@ -2101,18 +2239,38 @@ async function salvarAuditoria() {
       `id_formulario_auditoria eq '${currentAuditoria.ID}'`);
 
     const setor = currentAuditoria.setor;
-    let novoStatus = document.getElementById('raStatus').value;
+    if (!perguntas.length) {
+      showLoading(false);
+      alert('Esta auditoria ainda não tem perguntas. Toque em 🔄 para atualizar.');
+      return;
+    }
     const semResposta = perguntas.filter(p => !(p.pontuacao?.Value || p.pontuacao)).length;
-    if (novoStatus === 'Concluída' && semResposta > 0) {
-      alert(textoFaltaResponder(perguntas));
-      return;   // nada é gravado; as respostas já dadas continuam salvas
-    }
-    if (novoStatus !== 'Concluída' && perguntas.length && semResposta === 0) {
-      if (confirm('Todas as perguntas foram respondidas.\n\nMarcar esta auditoria como Concluída?\n(Assim o relatório em PDF e o envio por e-mail ficam liberados.)')) {
-        novoStatus = 'Concluída';
-        document.getElementById('raStatus').value = 'Concluída';
+
+    // Faltam perguntas: NÃO salva como pronta, em nenhum status.
+    // Só dá para guardar para continuar depois, e só se a pessoa digitar EM ANDAMENTO.
+    if (semResposta > 0) {
+      showLoading(false);
+      const resp = prompt(textoFaltaResponder(perguntas) +
+        '\n\nSe não dá para terminar agora, você pode guardar para continuar depois.' +
+        '\nPara isso, digite EM ANDAMENTO e toque em OK.' +
+        '\nPara responder agora, toque em Cancelar.');
+      if (resp === null) return;
+      const digitou = String(resp).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').toLowerCase();
+      if (digitou !== 'emandamento') {
+        showToast('Nada foi alterado. Responda todas as perguntas, ou digite EM ANDAMENTO para guardar.');
+        return;
       }
+      showLoading(true);
+      await spPatch(LISTS.formulario, currentAuditoria.ID, { status: 'Em andamento' });
+      document.getElementById('raStatus').value = 'Em andamento';
+      showToast(MODO_TESTE ? 'Modo teste: nada foi gravado.' : 'Guardada como Em andamento. Você pode continuar depois.');
+      navigate('relacaoAuditorias');
+      return;
     }
+
+    // Tudo respondido: a auditoria passa a Concluída sozinha (não precisa trocar o status)
+    const novoStatus = 'Concluída';
+    document.getElementById('raStatus').value = novoStatus;
     const patch = { status: novoStatus };
 
     if (setor === 'Área Comum') {
@@ -2317,7 +2475,7 @@ function extrairUrlFoto(campo, itemId) {
 // Inclui: setor + áreas comuns vinculadas + laboratório P&D + pontuação total
 // ===========================================================
 const LAB_NOME = 'P&D - Áreas Comuns e Laboratório';
-const CAMPOS_REL = 'ID,identificacao,pergunta,pontuacao,descricao_constatacao1,descricao_constatacao2,descricao_constatacao3,descricao_constatacao4,descricao_constatacao5,foto1,foto2,foto3,foto4,foto5';
+const CAMPOS_REL = 'ID,identificacao,pergunta,pontuacao,' + NS_CONST.map(n => 'descricao_constatacao' + n + ',foto' + n).join(',');
 const MESES_NOME = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
 function pontOf(p) { return p.pontuacao?.Value || p.pontuacao || ''; }
@@ -2332,7 +2490,7 @@ function contarPerg(lista) {
 async function anexarFotos(lista, token) {
   const fetchDataUri = url => fotoParaDataUri(url, token);
   return Promise.all(lista.map(async p => {
-    const fotos = (await Promise.all([1,2,3,4,5].map(n => {
+    const fotos = (await Promise.all(NS_CONST.map(n => {
       const url = extrairUrlFoto(p[`foto${n}`], p.ID);
       return url ? fetchDataUri(url) : Promise.resolve(null);
     }))).filter(Boolean);
@@ -2611,7 +2769,7 @@ function gerarDocPdf(R) {
     for (const p of perguntas) {
       const st = pontOf(p);
       const fill = st === 'Não Conforme' ? '#fdf1f1' : null;
-      const consts = [1, 2, 3, 4, 5].map(n => p['descricao_constatacao' + n]).filter(v => v && v.trim());
+      const consts = NS_CONST.map(n => p['descricao_constatacao' + n]).filter(v => v && v.trim());
       const pilhaC = consts.length
         ? consts.map((v, i) => ({ text: `${i + 1}ª: ${v}`, fontSize: 8, margin: [0, 1, 0, 0] }))
         : [{ text: '—', color: '#aaaaaa', fontSize: 8 }];
@@ -2816,7 +2974,7 @@ async function salvarEdicaoAuditoria() {
     if (document.getElementById('eaStatus').value === 'Concluída') {
       const perguntas = await spGet(LISTS.auditoria, `id_formulario_auditoria eq '${currentAuditoria.ID}'`);
       const falta = textoFaltaResponder(perguntas);
-      if (falta) { alert(falta); return; }
+      if (falta) { alert(falta + '\n\nResponda todas as perguntas antes de marcar como Concluída.'); return; }
     }
     await spPatch(LISTS.formulario, currentAuditoria.ID, {
       auditor: document.getElementById('eaAuditor').value,
@@ -4651,10 +4809,14 @@ async function reciclarEmLotes(baseUrl, ids) {
   }
 }
 
-// Confirmação simples (OK / Cancelar)
+// Para apagar, é preciso DIGITAR a palavra APAGAR (evita apagar sem querer)
 function confirmarApagar(resumo) {
   if (!isAdmin) { showToast('Só a administradora pode apagar auditorias.'); return false; }
-  return confirm(resumo + '\n\nIsso envia a auditoria para a lixeira do SharePoint (dá para restaurar).\n\nClique em OK para apagar.');
+  const txt = prompt(resumo + '\n\nIsso envia a auditoria para a lixeira do SharePoint (dá para restaurar).' +
+    '\n\nPara confirmar, digite APAGAR e toque em OK:');
+  if (txt === null) return false;
+  if (txt.trim().toUpperCase() !== 'APAGAR') { showToast('Você não digitou APAGAR. Nada foi apagado.'); return false; }
+  return true;
 }
 
 async function apagarAuditoria(id) {
