@@ -7,11 +7,10 @@
 
   <!-- MSAL.js para autenticação Microsoft -->
   <script src="msal-browser.min.js"></script>
-  <!-- pdfmake para geração de PDF -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js"></script>
+  <!-- pdfmake (geração de PDF) é carregado só quando alguém abre um relatório: ver carregarPdfMake() -->
 
   <style>
+    button, a, select, label, .btn, .icon-btn, .list-item { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
     /* ========== VARIÁVEIS ========== */
     :root {
       --red: #B80000;
@@ -390,7 +389,7 @@
       <div class="header-avatar" id="avatarHome"></div>
       <div class="header-name" id="nameHome"></div>
       <div class="header-actions">
-        <button class="icon-btn" id="btnModoTeste" onclick="toggleModoTeste()" title="Modo Teste">🧪</button>
+        <button class="icon-btn admin-only" style="display:none" id="btnModoTeste" onclick="toggleModoTeste()" title="Modo Teste">🧪</button>
         <button class="icon-btn admin-only" onclick="navigate('configuracoes')" title="Configurações">⚙️</button>
         <button class="icon-btn" onclick="logout()" title="Sair">🚪</button>
       </div>
@@ -530,6 +529,19 @@
     </div>
   </div>
 
+  <!-- ===== VISUALIZAR PDF ===== -->
+  <div class="modal-overlay" id="modalPdf" style="z-index:3500;align-items:stretch;justify-content:center;background:rgba(0,0,0,0.6)">
+    <div style="background:#fff;width:100%;max-width:960px;height:100vh;display:flex;flex-direction:column">
+      <div style="display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid #ddd;flex-wrap:wrap">
+        <b id="pdfTitulo" style="flex:1;min-width:120px;font-size:14px">Relatório</b>
+        <button type="button" class="btn btn-sm" style="width:auto;margin:0" onclick="baixarPdfAtual()">⬇️ Baixar</button>
+        <button type="button" class="btn btn-sm btn-outline" style="width:auto;margin:0" onclick="abrirPdfNovaGuia()">↗️ Nova guia</button>
+        <button type="button" class="icon-btn" onclick="fecharPdf()" aria-label="Fechar">✕</button>
+      </div>
+      <iframe id="pdfFrame" title="Pré-visualização do relatório" style="flex:1;border:0;width:100%"></iframe>
+      <div style="font-size:11px;color:#888;padding:6px 12px;border-top:1px solid #eee">Se o PDF não aparecer neste celular/tablet, use <b>Nova guia</b> ou <b>Baixar</b>.</div>
+    </div>
+  </div>
   <!-- ===== CALCULADORA PONTUAÇÃO ===== -->
   <div class="modal-overlay" id="modalCalculadora">
     <div class="modal">
@@ -757,6 +769,7 @@
           <option value="Limpeza">Limpeza</option>
           <option value="Padronização">Padronização</option>
           <option value="Disciplina">Disciplina</option>
+          <option value="Organização e Limpeza">Organização e Limpeza</option>
           <option value="Café - Organização e Limpeza">Café - Organização e Limpeza</option>
           <option value="Café - Padronização">Café - Padronização</option>
           <option value="Café - Disciplina">Café - Disciplina</option>
@@ -784,9 +797,15 @@
       <button class="btn btn-sm btn-green" onclick="adicionarPergunta()">+ Adicionar Pergunta</button>
     </div>
     <div class="card">
+      <div class="section-title">Verificação do cadastro</div>
+      <div style="font-size:12px;color:#888;margin-bottom:8px">Conta as perguntas de cada subsetor e avisa se falta pergunta ou se algum senso está fora do padrão.</div>
+      <button class="btn btn-sm btn-outline" onclick="verificarPerguntas()">🔎 Verificar perguntas</button>
+      <div id="verificacaoPerguntas" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
       <div class="section-title">Perguntas Cadastradas</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px">
-        <input type="text" id="filtroPergText" placeholder="🔍 Pesquisar por texto..." oninput="renderListaPerguntas()" style="flex:2;min-width:180px;border:1px solid #ddd;border-radius:8px;padding:7px 10px;font-size:13px">
+        <input type="text" id="filtroPergText" placeholder="🔍 Pesquisar por texto..." oninput="renderListaPerguntasDebounce()" style="flex:2;min-width:180px;border:1px solid #ddd;border-radius:8px;padding:7px 10px;font-size:13px">
         <select id="filtroSetorPerg" onchange="filtroSetorPergChange()" style="flex:1;min-width:140px">
           <option value="">Todos os Setores</option>
         </select>
@@ -800,6 +819,7 @@
           <option value="Limpeza">Limpeza</option>
           <option value="Padronização">Padronização</option>
           <option value="Disciplina">Disciplina</option>
+          <option value="Organização e Limpeza">Organização e Limpeza</option>
           <option value="Café - Organização e Limpeza">Café - Organização e Limpeza</option>
           <option value="Café - Padronização">Café - Padronização</option>
           <option value="Café - Disciplina">Café - Disciplina</option>
@@ -952,6 +972,7 @@
       <button class="btn" style="margin:0;background:#5e35b1" onclick="escExportarPDF(escDetalheId)">📄 PDF</button>
       <button class="btn" style="margin:0;background:#5e35b1" onclick="escEnviarEmail(escDetalheId)">📧 E-mail</button>
     </div>
+    <button class="btn admin-only" style="background:#c62828;display:none" onclick="escApagarAtual()">🗑️ Apagar auditoria</button>
     <div id="escDetPerguntas"></div>
   </div>
 
@@ -1051,9 +1072,31 @@ let currentAuditoria = null;      // auditoria aberta
 let currentPergunta = null;       // pergunta editando
 let currentSenso = null;          // aba senso ativa
 
+// Carrega o pdfmake só na primeira vez que um PDF é pedido (o app abre bem mais rápido)
+let _pdfmakePromise = null;
+function carregarPdfMake() {
+  if (window.pdfMake && window.pdfMake.vfs) return Promise.resolve();
+  if (_pdfmakePromise) return _pdfmakePromise;
+  const carregar = src => new Promise((ok, erro) => {
+    const el = document.createElement('script');
+    el.src = src; el.onload = ok; el.onerror = () => erro(new Error('Não foi possível carregar o gerador de PDF. Verifique a internet.'));
+    document.head.appendChild(el);
+  });
+  _pdfmakePromise = carregar('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js')
+    .then(() => carregar('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js'))
+    .catch(e => { _pdfmakePromise = null; throw e; });
+  return _pdfmakePromise;
+}
+
 // Modo Teste — bloqueia gravações no SharePoint
 let MODO_TESTE = false;
+function desligarModoTeste() {
+  MODO_TESTE = false;
+  const b = document.getElementById('bannerModoTeste');
+  if (b) b.style.display = 'none';
+}
 function toggleModoTeste() {
+  if (!isAdmin) { desligarModoTeste(); return; }   // Modo Teste é só da administradora
   MODO_TESTE = !MODO_TESTE;
   document.getElementById('bannerModoTeste').style.display = MODO_TESTE ? 'flex' : 'none';
   document.getElementById('btnModoTeste').textContent = MODO_TESTE ? '🟢 Modo Teste ON' : '🧪 Modo Teste';
@@ -1081,23 +1124,34 @@ async function login() {
 async function logout() {
   await msalInstance.logoutPopup();
   currentUser = null;
+  isAdmin = false;
+  desligarModoTeste();
+  _spTok = null; _grTok = null;
   document.getElementById('loginScreen').style.display = 'flex';
   document.getElementById('app').style.display = 'none';
 }
 
+let _spTok = null, _spTokExp = 0, _grTok = null, _grTokExp = 0;
+
 async function getToken() {
+  if (_spTok && Date.now() < _spTokExp - 120000) return _spTok;
   try {
     const resp = await msalInstance.acquireTokenSilent({ scopes: SP_SCOPES, account: currentUser });
-    return resp.accessToken;
+    _spTok = resp.accessToken;
+    _spTokExp = resp.expiresOn ? new Date(resp.expiresOn).getTime() : Date.now() + 30 * 60000;
+    return _spTok;
   } catch {
     await msalInstance.acquireTokenRedirect({ scopes: SP_SCOPES, account: currentUser });
   }
 }
 
 async function getGraphToken() {
+  if (_grTok && Date.now() < _grTokExp - 120000) return _grTok;
   try {
     const resp = await msalInstance.acquireTokenSilent({ scopes: GRAPH_SCOPES, account: currentUser });
-    return resp.accessToken;
+    _grTok = resp.accessToken;
+    _grTokExp = resp.expiresOn ? new Date(resp.expiresOn).getTime() : Date.now() + 30 * 60000;
+    return _grTok;
   } catch {
     await msalInstance.acquireTokenRedirect({ scopes: GRAPH_SCOPES, account: currentUser });
   }
@@ -1214,6 +1268,7 @@ async function initApp() {
     document.getElementById('app').style.display = 'block';
 
     isAdmin = currentUser.username.toLowerCase() === CONFIG.adminEmail.toLowerCase();
+    if (!isAdmin) desligarModoTeste();
 
     // Avatar e nome
     const initials = (currentUser.name || '?').split(' ').map(n=>n[0]).slice(0,2).join('').toUpperCase();
@@ -1241,12 +1296,20 @@ async function initApp() {
   }
 }
 
+// false = não foi possível ler os vínculos (areas_comuns); nesse caso NÃO se pode salvar vínculos
+let cadastroSetorCompleto = true;
+
 async function carregarCacheSetores() {
   try {
-    cacheSetores = await spGet(LISTS.setor, '', 'ID,setor,subsetor,notificar,areas_comuns,bonus_lab', 'setor,subsetor');
-  } catch {
+    cacheSetores = await spGet(LISTS.setor, '', 'ID,setor,subsetor,notificar,areas_comuns,laboratorio', 'setor,subsetor');
+    cadastroSetorCompleto = true;
+  } catch (e) {
+    console.error('Falha ao ler areas_comuns/laboratorio do cadastro de setores:', e);
     cacheSetores = await spGet(LISTS.setor, '', 'ID,setor,subsetor,notificar', 'setor,subsetor');
+    cadastroSetorCompleto = false;
   }
+  // A coluna do cadastro é "laboratorio" (Sim/Não). "bonus_lab" é só o nome usado no restante do app.
+  cacheSetores.forEach(x => { x.bonus_lab = x.laboratorio === true ? 'Sim' : 'Não'; });
 }
 
 async function carregarCacheAuditores() {
@@ -1472,11 +1535,25 @@ async function recarregarPerguntas() {
   if (currentAuditoria) await carregarPerguntas(currentAuditoria.ID);
 }
 
+const SENSOS_PADRAO = ['Utilização', 'Organização', 'Limpeza', 'Padronização', 'Disciplina'];
+const SENSOS_AC = ['Organização e Limpeza', 'Padronização', 'Disciplina'];
+
+// "Café - Padronização" e "Padronização" são o mesmo senso nas Áreas Comuns
+function normSensoAC(s) { return String(s || '').replace(/^Café - /, '').trim(); }
+
+// Sensos que existem de fato nas perguntas (na ordem padrão). Qualquer senso fora do padrão
+// aparece no final, para nenhuma pergunta ficar escondida.
+function sensosDasPerguntas(setor, perguntas) {
+  const ordem = setor === 'Área Comum' ? SENSOS_AC : SENSOS_PADRAO;
+  const chave = s => setor === 'Área Comum' ? normSensoAC(s) : s;
+  const nomes = [...new Set(perguntas.map(p => p.identificacao).filter(Boolean))];
+  const pos = s => { const i = ordem.indexOf(chave(s)); return i < 0 ? 99 : i; };
+  return nomes.sort((a, b) => pos(a) - pos(b));
+}
+
 function renderSensoTabs(perguntas, tabsId, listId, editMode) {
   const setor = currentAuditoria?.setor || '';
-  const sensos = setor === 'Área Comum'
-    ? ['Café - Organização e Limpeza', 'Café - Padronização', 'Café - Disciplina']
-    : ['Utilização', 'Organização', 'Limpeza', 'Padronização', 'Disciplina'];
+  const sensos = sensosDasPerguntas(setor, perguntas);
 
   const tabsEl = document.getElementById(tabsId);
   if (tabsEl) tabsEl.innerHTML = '';
@@ -1717,26 +1794,69 @@ function escapeHtml(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-function selecionarFoto(input, n) {
-  const file = input.files[0];
-  if (!file) return;
-  fotosNovas[n] = file;
-  const nomeEl = document.getElementById(`fotoNome${n}`);
-  if (nomeEl) nomeEl.textContent = file.name;
+// Reduz a foto (lado maior = maxLado, JPEG). Se algo falhar, devolve a original.
+async function reduzirImagem(arquivo, maxLado = 1600, qualidade = 0.8) {
+  try {
+    if (!arquivo || !(arquivo.type || '').startsWith('image/') || arquivo.type === 'image/gif') return arquivo;
+    let bmp;
+    if (window.createImageBitmap) {
+      try { bmp = await createImageBitmap(arquivo, { imageOrientation: 'from-image' }); }
+      catch { bmp = await createImageBitmap(arquivo); }
+    } else {
+      bmp = await new Promise((ok, erro) => {
+        const url = URL.createObjectURL(arquivo), im = new Image();
+        im.onload = () => { URL.revokeObjectURL(url); ok(im); };
+        im.onerror = () => { URL.revokeObjectURL(url); erro(new Error('img')); };
+        im.src = url;
+      });
+    }
+    const w0 = bmp.width, h0 = bmp.height;
+    const fator = Math.min(1, maxLado / Math.max(w0, h0));
+    if (fator >= 1 && arquivo.size < 400 * 1024) { if (bmp.close) bmp.close(); return arquivo; }
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(w0 * fator)); cv.height = Math.max(1, Math.round(h0 * fator));
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    if (bmp.close) bmp.close();
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', qualidade));
+    cv.width = cv.height = 0;
+    if (!blob || blob.size >= arquivo.size) return arquivo;
+    const base = (arquivo.name || 'foto').replace(/\.[^.]+$/, '');
+    return (typeof File === 'function') ? new File([blob], base + '.jpg', { type: 'image/jpeg' }) : blob;
+  } catch (e) {
+    console.warn('Não foi possível reduzir a foto; será enviada como está.', e);
+    return arquivo;
+  }
+}
 
-  // Mostra miniatura inline
+// Baixa uma foto do SharePoint já reduzida e devolve como data URI (para PDF / e-mail)
+async function fotoParaDataUri(url, token, maxLado = 500) {
+  try {
+    const r = await fetch(url, { headers: { 'Authorization': 'Bearer ' + token } });
+    if (!r.ok) return null;
+    let blob = await r.blob();
+    blob = await reduzirImagem(blob, maxLado, 0.7);
+    return await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(null); fr.readAsDataURL(blob); });
+  } catch { return null; }
+}
+
+async function selecionarFoto(input, n) {
+  const original = input.files[0];
+  if (!original) return;
+  const nomeEl = document.getElementById(`fotoNome${n}`);
+  if (nomeEl) nomeEl.textContent = 'Preparando foto...';
+  const file = await reduzirImagem(original);
+  fotosNovas[n] = file;
+
+  // Mostra miniatura inline (sem ler a foto inteira para a memória)
   const slot = document.getElementById(`fotoSlot${n}`);
-  const reader = new FileReader();
-  reader.onload = e => {
-    const labels = slot.querySelectorAll('label');
-    labels.forEach(l => l.style.display = 'none');
-    const img = document.createElement('img');
-    img.src = e.target.result;
-    img.style.cssText = 'width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid var(--green)';
-    slot.insertBefore(img, slot.firstChild);
-    if (nomeEl) nomeEl.textContent = '';
-  };
-  reader.readAsDataURL(file);
+  slot.querySelectorAll('label').forEach(l => l.style.display = 'none');
+  const img = document.createElement('img');
+  img.src = URL.createObjectURL(file);
+  img.style.cssText = 'width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid var(--green)';
+  slot.insertBefore(img, slot.firstChild);
+  if (nomeEl) nomeEl.textContent = '';
   input.value = '';
 }
 
@@ -1770,16 +1890,6 @@ async function salvarPergunta() {
 
     // Upload fotos novas e salvar URL nos slots correspondentes
     const token = await getToken();
-
-    // Debug: tipo do campo foto1
-    if (!window._tipoFoto) {
-      const rf = await fetch(`${spListUrl(LISTS.auditoria)}/fields?$filter=InternalName eq 'foto1'&$select=InternalName,TypeAsString,FieldTypeKind`, {
-        headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json;odata=nometadata' }
-      });
-      const fd = await rf.json();
-      window._tipoFoto = fd.value[0];
-      console.log('Tipo do campo foto1:', JSON.stringify(fd.value[0]));
-    }
 
     for (const [nStr, foto] of Object.entries(fotosNovas)) {
       const n = Number(nStr);
@@ -1834,11 +1944,11 @@ async function salvarAuditoria() {
     const patch = { status: novoStatus };
 
     if (setor === 'Área Comum') {
-      const sensos = ['Café - Organização e Limpeza', 'Café - Padronização', 'Café - Disciplina'];
+      const sensos = SENSOS_AC;
       const keys = ['conforme_cafe1s', 'conforme_cafe2s', 'conforme_cafe3s'];
       const keysNC = ['nao_conforme_cafe1s', 'nao_conforme_cafe2s', 'nao_conforme_cafe3s'];
       sensos.forEach((s, i) => {
-        const filtradas = perguntas.filter(p => p.identificacao === s);
+        const filtradas = perguntas.filter(p => normSensoAC(p.identificacao) === s);
         patch[keys[i]] = String(filtradas.filter(p => (p.pontuacao?.Value||p.pontuacao) === 'Conforme').length);
         patch[keysNC[i]] = String(filtradas.filter(p => (p.pontuacao?.Value||p.pontuacao) === 'Não Conforme').length);
       });
@@ -1873,12 +1983,7 @@ function openCalculadora() {
     'ID,identificacao,pontuacao').then(perguntas => {
     const setor = currentAuditoria.setor;
     let html = '';
-    let sensos, keys;
-    if (setor === 'Área Comum') {
-      sensos = ['Café - Organização e Limpeza', 'Café - Padronização', 'Café - Disciplina'];
-    } else {
-      sensos = ['Utilização', 'Organização', 'Limpeza', 'Padronização', 'Disciplina'];
-    }
+    const sensos = sensosDasPerguntas(setor, perguntas);
     sensos.forEach(s => {
       const filtradas = perguntas.filter(p => p.identificacao === s);
       const total = filtradas.length;
@@ -1979,7 +2084,8 @@ async function renderListaAuditorias() {
         <div class="list-item-sub">${a.setor || ''} · ${a.auditor || '-'}</div>
         <div class="list-item-actions">
           <button class="icon-btn" onclick="event.stopPropagation();editarAuditoria(${a.ID})" title="Editar">✏️</button>
-          ${statusVal === 'Concluída' ? `<button class="icon-btn" onclick="event.stopPropagation();enviarEmail(${a.ID})" title="Enviar por e-mail">📧</button><button class="icon-btn" onclick="event.stopPropagation();exportarPDF(${a.ID})" title="Exportar PDF">📄</button>` : ''}
+          ${statusVal === 'Concluída' ? `<button class="icon-btn" onclick="event.stopPropagation();enviarEmail(${a.ID})" title="Enviar por e-mail">📧</button><button class="icon-btn" onclick="event.stopPropagation();exportarPDF(${a.ID})" title="Visualizar / baixar PDF">📄</button>` : ''}
+            ${isAdmin ? `<button class="icon-btn" style="color:var(--red)" onclick="event.stopPropagation();apagarAuditoria(${a.ID})" title="Apagar auditoria" aria-label="Apagar auditoria">🗑️</button>` : ''}
         </div>
       </div>`;
     }).join('');
@@ -2031,421 +2137,441 @@ function extrairUrlFoto(campo, itemId) {
   return null;
 }
 
-async function enviarEmail(id) {
-  const aud = cacheAuditorias.find(a => a.ID === id);
-  if (!aud) return;
+// ===========================================================
+// RELATÓRIO (PDF / E-MAIL)
+// Inclui: setor + áreas comuns vinculadas + laboratório P&D + pontuação total
+// ===========================================================
+const LAB_NOME = 'P&D - Áreas Comuns e Laboratório';
+const CAMPOS_REL = 'ID,identificacao,pergunta,pontuacao,descricao_constatacao1,descricao_constatacao2,descricao_constatacao3,descricao_constatacao4,descricao_constatacao5,foto1,foto2,foto3,foto4,foto5';
+const MESES_NOME = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
-  const setorInfo = cacheSetores.find(s => s.subsetor === aud.subsetor);
-  const destinatario = setorInfo?.notificar || '';
-  if (!destinatario) {
-    showToast('Nenhum e-mail de notificação cadastrado para este subsetor.');
-    return;
+function pontOf(p) { return p.pontuacao?.Value || p.pontuacao || ''; }
+
+function contarPerg(lista) {
+  const conf = lista.filter(p => pontOf(p) === 'Conforme').length;
+  const nc   = lista.filter(p => pontOf(p) === 'Não Conforme').length;
+  return { total: lista.length, conf, nc, sem: lista.length - conf - nc };
+}
+
+// Baixa as fotos de cada pergunta como data URI (para o PDF)
+async function anexarFotos(lista, token) {
+  const fetchDataUri = url => fotoParaDataUri(url, token);
+  return Promise.all(lista.map(async p => {
+    const fotos = (await Promise.all([1,2,3,4,5].map(n => {
+      const url = extrairUrlFoto(p[`foto${n}`], p.ID);
+      return url ? fetchDataUri(url) : Promise.resolve(null);
+    }))).filter(Boolean);
+    return { ...p, _fotos: fotos };
+  }));
+}
+
+// Monta todos os dados do relatório de uma auditoria
+async function montarRelatorio(id) {
+  if (!cacheSetores.length) await carregarCacheSetores();
+  const aud = await spGetItem(LISTS.formulario, id);
+  const token = await getToken();
+  const q = s => String(s).replace(/'/g, "''");
+
+  const dataRef = aud.data_auditoria || aud.Created;
+  const dt = new Date(dataRef);
+  const dataFmt = dataRef ? dt.toLocaleDateString('pt-BR') : '—';
+  const mesAno = dataRef ? `${MESES_NOME[dt.getMonth()]} ${dt.getFullYear()}` : '';
+  const ini = new Date(dt.getFullYear(), dt.getMonth(), 1).toISOString();
+  const fim = new Date(dt.getFullYear(), dt.getMonth() + 1, 1).toISOString();
+
+  // Auditoria mais recente (preferindo Concluída) de um subsetor no mesmo mês
+  const buscar = async subsetor => {
+    const forms = await spGet(LISTS.formulario,
+      `subsetor eq '${q(subsetor)}' and Created ge datetime'${ini}' and Created lt datetime'${fim}'`,
+      'ID,setor,subsetor,status,Created,auditor', 'ID desc');
+    const f = forms.find(x => (x.status?.Value || x.status) === 'Concluída') || forms[0];
+    if (!f) return null;
+    const perguntas = await spGet(LISTS.auditoria, `id_formulario_auditoria eq '${f.ID}'`, CAMPOS_REL);
+    return { form: f, perguntas };
+  };
+
+  const principal = await spGet(LISTS.auditoria, `id_formulario_auditoria eq '${id}'`, CAMPOS_REL);
+
+  const info = cacheSetores.find(s => s.subsetor === aud.subsetor);
+  const ehComum = aud.setor === 'Área Comum';
+  const ehLab = aud.subsetor === LAB_NOME;
+  const areasNomes = (ehComum || ehLab) ? [] :
+    (info?.areas_comuns || '').split(';').map(x => x.trim()).filter(Boolean);
+  const usaLab = !ehComum && !ehLab && info?.bonus_lab === 'Sim';
+
+  // Áreas comuns vinculadas
+  const areas = [];
+  for (const nome of areasNomes) {
+    const r = await buscar(nome);
+    areas.push({ nome, auditada: !!r, form: r?.form || null, perguntas: r?.perguntas || [] });
+  }
+  // Laboratório P&D
+  let lab = null;
+  if (usaLab) {
+    const r = await buscar(LAB_NOME);
+    lab = { auditada: !!r, form: r?.form || null, perguntas: r?.perguntas || [] };
   }
 
-  showLoading(true);
-  try {
-    // Busca o registro completo para ter nao_conforme_cafe e data_auditoria
-    const [audCompleto, perguntas] = await Promise.all([
-      spGetItem(LISTS.formulario, id),
-      spGet(LISTS.auditoria, `id_formulario_auditoria eq '${aud.ID}'`, 'ID,identificacao,pergunta,pontuacao,descricao_constatacao1,descricao_constatacao2,descricao_constatacao3,descricao_constatacao4,descricao_constatacao5,foto1,foto2,foto3,foto4,foto5'),
-    ]);
+  // Fotos (setor, áreas e laboratório)
+  const perguntasPrinc = await anexarFotos(principal, token);
+  for (const a of areas) a.perguntas = await anexarFotos(a.perguntas, token);
+  if (lab) lab.perguntas = await anexarFotos(lab.perguntas, token);
 
-    // Agrupa por identificacao (= senso) para a tabela resumo
-    const isComum = (audCompleto.setor === 'Área Comum');
-    const sensos = isComum
-      ? ['Café - Organização e Limpeza','Café - Padronização','Café - Disciplina']
-      : ['Utilização','Organização','Limpeza','Padronização','Disciplina'];
-    const resumo = {};
+  // Contagens e pontuação
+  const cPrinc = contarPerg(perguntasPrinc);
+  const cLab = lab && lab.auditada ? contarPerg(lab.perguntas) : null;
+  areas.forEach(a => { a.c = a.auditada ? contarPerg(a.perguntas) : null; });
+  const areasOk = areas.filter(a => a.auditada);
+  const ncAC = areasOk.reduce((t, a) => t + a.c.nc, 0);
+  const totalAC = areasOk.reduce((t, a) => t + a.c.total, 0);
+  // Mesma regra de "Calcular Áreas Comuns": NC × 6 ÷ nº de perguntas, no máximo 6
+  const desconto = totalAC ? Math.min(Math.round(ncAC * 6 / totalAC), 6) : 0;
+  const confSetor = cPrinc.conf + (cLab ? cLab.conf : 0);
+  const perguntasSetor = cPrinc.total + (cLab ? cLab.total : 0);
+  const pontosTotal = confSetor - desconto;
+  const pct = perguntasSetor ? Math.round(confSetor / perguntasSetor * 100) : 0;
+  const descontoGravado = aud.calculado === 'Sim' ? (parseInt(aud.nao_conforme_cafe) || 0) : null;
+
+  return {
+    aud, dataFmt, mesAno, ehComum, usaLab,
+    sensos: sensosDasPerguntas(aud.setor, perguntasPrinc),
+    princ: { perguntas: perguntasPrinc, c: cPrinc },
+    areas, lab, cLab, desconto, ncAC, totalAC, descontoGravado,
+    confSetor, perguntasSetor, pontosTotal, pct,
+    nomeArq: `Relatorio_5S_${(aud.subsetor || '').replace(/[^a-zA-Z0-9]/g, '_')}_${mesAno.replace(' ', '_')}.pdf`,
+  };
+}
+
+// ---------- PDF ----------
+function gerarDocPdf(R) {
+  const { aud } = R;
+  const corPct = R.pct >= 80 ? '#27ae60' : R.pct >= 60 ? '#e67e22' : '#e74c3c';
+  const corStatus = s => s === 'Conforme' ? '#27ae60' : s === 'Não Conforme' ? '#e74c3c' : '#888888';
+  const th = (text, extra = {}) => ({ text, bold: true, fontSize: 9, fillColor: '#dce8fb', ...extra });
+  const tit = (t, extra = {}) => ({ text: t, fontSize: 10, bold: true, color: '#1565c0', margin: [0, 6, 0, 4], ...extra });
+
+  const tabelaSensos = (sensos, perguntas) => {
+    const body = [[th('Senso'), th('Total', { alignment: 'center' }),
+      th('Conformes', { alignment: 'center', color: '#27ae60' }), th('Não Conformes', { alignment: 'center', color: '#e74c3c' })]];
+    let tc = 0, tn = 0, tt = 0;
     for (const s of sensos) {
-      const grupo = perguntas.filter(p => p.identificacao === s);
-      const conformes = grupo.filter(p => p.pontuacao === 'Conforme').length;
-      const naoConformes = grupo.filter(p => p.pontuacao === 'Não Conforme').length;
-      resumo[s] = { total: grupo.length, conformes, naoConformes };
+      const gr = perguntas.filter(p => p.identificacao === s);
+      if (!gr.length) continue;
+      const c = gr.filter(p => pontOf(p) === 'Conforme').length;
+      const nc = gr.filter(p => pontOf(p) === 'Não Conforme').length;
+      tc += c; tn += nc; tt += gr.length;
+      body.push([{ text: s.replace('Café - ', ''), fontSize: 9 }, { text: String(gr.length), fontSize: 9, alignment: 'center' },
+        { text: String(c), fontSize: 9, alignment: 'center', color: '#27ae60', bold: true },
+        { text: String(nc), fontSize: 9, alignment: 'center', color: '#e74c3c', bold: true }]);
     }
-    const totalGeral   = perguntas.length;
-    const totalConf    = perguntas.filter(p => p.pontuacao === 'Conforme').length;
-    const totalNC      = perguntas.filter(p => p.pontuacao === 'Não Conforme').length;
-    const pct = totalGeral > 0 ? Math.round((totalConf / totalGeral) * 100) : 0;
+    body.push([{ text: 'TOTAL', bold: true, fontSize: 9, fillColor: '#f0f0f0' },
+      { text: String(tt), bold: true, fontSize: 9, alignment: 'center', fillColor: '#f0f0f0' },
+      { text: String(tc), bold: true, fontSize: 9, alignment: 'center', color: '#27ae60', fillColor: '#f0f0f0' },
+      { text: String(tn), bold: true, fontSize: 9, alignment: 'center', color: '#e74c3c', fillColor: '#f0f0f0' }]);
+    return { table: { widths: ['*', 38, 62, 78], body }, margin: [0, 0, 0, 10] };
+  };
 
-    const dataRef = audCompleto.data_auditoria || audCompleto.Created;
-    const dataFmt = dataRef ? new Date(dataRef).toLocaleDateString('pt-BR') : '—';
-    const mesesNome = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-    const mesAno = dataRef ? `${mesesNome[new Date(dataRef).getMonth()]} ${new Date(dataRef).getFullYear()}` : '';
+  const tabelaDetalhe = perguntas => {
+    const body = [[th('Senso'), th('Critério Avaliado'), th('Status', { alignment: 'center' }), th('Constatação / Evidência')]];
+    for (const p of perguntas) {
+      const consts = [1,2,3,4,5].map(n => p['descricao_constatacao' + n]).filter(v => v?.trim());
+      const constStack = consts.length
+        ? consts.map((v, i) => ({ text: (i + 1) + 'ª: ' + v, fontSize: 8, margin: [0, 1, 0, 0] }))
+        : [{ text: '—', color: '#aaaaaa', fontSize: 8 }];
+      const fotosNode = p._fotos.length > 0
+        ? [{ columns: p._fotos.slice(0, 4).map(src => ({ image: src, width: 65, height: 65, margin: [0, 3, 3, 0] })), margin: [0, 4, 0, 0] }]
+        : [];
+      body.push([
+        { text: (p.identificacao || '').replace('Café - ', ''), fontSize: 8, color: '#555555' },
+        { text: p.pergunta || '', fontSize: 8 },
+        { text: pontOf(p) || '—', fontSize: 8, alignment: 'center', bold: true, color: corStatus(pontOf(p)) },
+        { stack: [...constStack, ...fotosNode], fontSize: 8 }
+      ]);
+    }
+    return { table: { headerRows: 1, widths: [52, '*', 58, '*'], body }, margin: [0, 0, 0, 12] };
+  };
 
-    const ncCafe = parseInt(audCompleto.nao_conforme_cafe) || 0;
-    const cafeName = (() => {
-      const info = cacheSetores.find(s => s.subsetor === aud.subsetor);
-      return (info?.areas_comuns || '').split(';').map(x => x.trim()).filter(Boolean).join(', ');
-    })();
+  const content = [];
+  content.push({ text: 'Relatório de Auditoria 5S', fontSize: 16, bold: true, color: '#1565c0', margin: [0, 0, 0, 4] });
+  content.push({
+    text: [
+      { text: 'Setor: ', bold: true }, { text: aud.setor + '  ' },
+      { text: 'Subsetor: ', bold: true }, { text: aud.subsetor + '  ' },
+      { text: 'Data: ', bold: true }, { text: R.dataFmt + '  ' },
+      { text: 'Auditor: ', bold: true }, { text: aud.auditor || '—' }
+    ], fontSize: 9, color: '#555555', margin: [0, 0, 0, 10]
+  });
 
-    // Monta constatações com cada item em linha separada
-    const constatacoes = p => {
-      const itens = [1,2,3,4,5]
-        .map(n => p[`descricao_constatacao${n}`])
-        .filter(v => v && v.trim());
-      if (!itens.length) return '';
-      return itens.map((v, i) => `<div style="margin-bottom:4px"><strong>${i+1}ª:</strong> ${v}</div>`).join('');
-    };
+  // Quadro da pontuação total
+  const linhasPontos = [
+    { text: `Conformes do setor: ${R.princ.c.conf} de ${R.princ.c.total}`, fontSize: 9, alignment: 'right' }
+  ];
+  if (R.usaLab) {
+    linhasPontos.push(R.cLab
+      ? { text: `Laboratório P&D: +${R.cLab.conf} (de ${R.cLab.total})`, fontSize: 9, alignment: 'right', color: '#5e35b1' }
+      : { text: 'Laboratório P&D: sem auditoria no mês', fontSize: 9, alignment: 'right', color: '#e65100' });
+  }
+  if (R.areas.length) {
+    linhasPontos.push({ text: `Áreas comuns: ${R.desconto > 0 ? '-' + R.desconto : '0'} (desconto)`, fontSize: 9, alignment: 'right', color: R.desconto > 0 ? '#e74c3c' : '#555555' });
+  }
+  linhasPontos.push({ text: `Conformidade: ${R.pct}%`, fontSize: 9, alignment: 'right', color: corPct });
+  content.push({
+    table: {
+      widths: ['auto', '*'],
+      body: [[
+        { stack: [{ text: R.ehComum ? 'Pontuação da área' : 'Pontuação total da área', fontSize: 9, color: '#555555' },
+                  { text: R.pontosTotal + ' pts', fontSize: 22, bold: true, color: corPct }],
+          fillColor: '#f5f5f5', border: [false, false, false, false], margin: [8, 8, 8, 8] },
+        { stack: linhasPontos, fillColor: '#f5f5f5', border: [false, false, false, false], margin: [8, 8, 8, 8] }
+      ]]
+    },
+    layout: 'noBorders', margin: [0, 0, 0, 6]
+  });
+  if (R.descontoGravado !== null && R.descontoGravado !== R.desconto) {
+    content.push({ text: `Obs.: o desconto de áreas comuns gravado no cadastro é ${R.descontoGravado}; o valor acima considera as auditorias atuais.`, fontSize: 8, italics: true, color: '#888888', margin: [0, 0, 0, 6] });
+  }
 
-    const corStatus = s => s === 'Conforme' ? '#27ae60' : s === 'Não Conforme' ? '#e74c3c' : '#888';
+  // Resultado por senso
+  content.push(tit(`Resultado por Senso — ${aud.subsetor}`));
+  content.push(tabelaSensos(R.sensos, R.princ.perguntas));
 
-    const spToken = await getToken();
+  if (R.usaLab) {
+    content.push(tit('Laboratório P&D — Resultado por Senso'));
+    content.push(R.cLab ? tabelaSensos(sensosDasPerguntas('', R.lab.perguntas), R.lab.perguntas)
+      : { text: 'O laboratório não foi auditado neste mês.', fontSize: 9, color: '#e65100', margin: [0, 0, 0, 10] });
+  }
 
-    // Baixa imagem de URL com Bearer token e retorna data URI
-    const fetchDataUri = async url => {
-      if (!url) return null;
-      try {
-        const r = await fetch(url, { headers: { 'Authorization': 'Bearer ' + spToken } });
-        if (!r.ok) return null;
-        const buf = await r.arrayBuffer();
-        const ct = r.headers.get('content-type') || '';
-        const mime = ct.startsWith('image/') ? ct.split(';')[0] : 'image/jpeg';
-        const bytes = new Uint8Array(buf);
-        let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-        return `data:${mime};base64,` + btoa(bin);
-      } catch { return null; }
-    };
+  if (R.areas.length) {
+    content.push(tit('Áreas Comuns vinculadas'));
+    const body = [[th('Área'), th('Perguntas', { alignment: 'center' }), th('Conformes', { alignment: 'center', color: '#27ae60' }),
+      th('Não Conformes', { alignment: 'center', color: '#e74c3c' }), th('Situação', { alignment: 'center' })]];
+    for (const a of R.areas) {
+      body.push(a.auditada ? [
+        { text: a.nome, fontSize: 9 }, { text: String(a.c.total), fontSize: 9, alignment: 'center' },
+        { text: String(a.c.conf), fontSize: 9, alignment: 'center', color: '#27ae60', bold: true },
+        { text: String(a.c.nc), fontSize: 9, alignment: 'center', color: '#e74c3c', bold: true },
+        { text: 'Auditada', fontSize: 8, alignment: 'center' }
+      ] : [
+        { text: a.nome, fontSize: 9 }, { text: '—', fontSize: 9, alignment: 'center' }, { text: '—', fontSize: 9, alignment: 'center' },
+        { text: '—', fontSize: 9, alignment: 'center' }, { text: 'Sem auditoria no mês', fontSize: 8, alignment: 'center', color: '#e65100' }
+      ]);
+    }
+    body.push([
+      { text: R.totalAC ? `Desconto no setor: ${R.ncAC} não conformes ÷ ${R.totalAC} perguntas × 6 (máx. 6)` : 'Desconto no setor', colSpan: 4, fontSize: 9, color: '#e74c3c', fillColor: '#fff0f0' }, {}, {}, {},
+      { text: R.desconto > 0 ? '-' + R.desconto : '0', alignment: 'center', bold: true, fontSize: 9, color: '#e74c3c', fillColor: '#fff0f0' }
+    ]);
+    content.push({ table: { widths: ['*', 45, 62, 78, 80], body }, margin: [0, 0, 0, 10] });
+  }
 
-    // Pré-carrega todas as fotos como data URIs
-    const perguntasFotos = await Promise.all(perguntas.map(async p => {
-      const fotos = (await Promise.all([1,2,3,4,5].map(n => {
-        const url = extrairUrlFoto(p[`foto${n}`], p.ID);
-        return url ? fetchDataUri(url) : Promise.resolve(null);
-      }))).filter(Boolean);
-      return { ...p, _fotos: fotos };
-    }));
+  // Detalhamentos
+  content.push(tit(`Detalhamento por Critério — ${aud.subsetor}`, { margin: [0, 8, 0, 4] }));
+  content.push(tabelaDetalhe(R.princ.perguntas));
+  if (R.lab && R.lab.auditada) {
+    content.push(tit('Detalhamento — Laboratório P&D'));
+    content.push(tabelaDetalhe(R.lab.perguntas));
+  }
+  for (const a of R.areas.filter(x => x.auditada)) {
+    content.push(tit(`Detalhamento — ${a.nome}`));
+    content.push(tabelaDetalhe(a.perguntas));
+  }
 
-    // Linhas da tabela de detalhamento (imagens como data URI)
-    const linhasDetalhe = perguntasFotos.map(p => {
-      const cs = constatacoes(p);
-      const fotosHtml = p._fotos.length
-        ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${p._fotos.map(src =>
-            `<img src="${src}" style="width:120px;height:120px;object-fit:cover;border-radius:6px;border:1px solid #ddd">`
-          ).join('')}</div>`
-        : '';
-      return `<tr>
-        <td style="padding:8px 10px;border-bottom:1px solid #eee;color:#555;font-size:13px;vertical-align:top">${(p.identificacao||'').replace('Café - ','')}</td>
-        <td style="padding:8px 10px;border-bottom:1px solid #eee;font-size:13px;vertical-align:top">${p.pergunta||''}</td>
-        <td style="padding:8px 10px;border-bottom:1px solid #eee;text-align:center;font-weight:600;font-size:13px;color:${corStatus(p.pontuacao)};vertical-align:top">${p.pontuacao||'—'}</td>
-        <td style="padding:8px 10px;border-bottom:1px solid #eee;font-size:12px;color:#666;vertical-align:top">${cs}${fotosHtml}</td>
-      </tr>`;
-    }).join('');
+  content.push({ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.5, lineColor: '#eeeeee' }], margin: [0, 4, 0, 6] });
+  content.push({ text: 'Atenciosamente,', fontSize: 9, color: '#444444' });
+  content.push({ text: 'Equipe de Melhoria Contínua', fontSize: 9, bold: true, color: '#1565c0' });
 
-    // Linhas da tabela resumo
-    const linhasResumo = sensos.map(s => {
-      const r = resumo[s] || { total:0, conformes:0, naoConformes:0 };
-      return `<tr>
-        <td style="padding:7px 10px;border-bottom:1px solid #eee;font-size:13px">${s}</td>
-        <td style="padding:7px 10px;border-bottom:1px solid #eee;text-align:center;font-size:13px">${r.total}</td>
-        <td style="padding:7px 10px;border-bottom:1px solid #eee;text-align:center;color:#27ae60;font-weight:600;font-size:13px">${r.conformes}</td>
-        <td style="padding:7px 10px;border-bottom:1px solid #eee;text-align:center;color:#e74c3c;font-weight:600;font-size:13px">${r.naoConformes}</td>
-      </tr>`;
-    }).join('');
+  return { pageSize: 'A4', pageMargins: [20, 20, 20, 20], content, defaultStyle: { font: 'Roboto' } };
+}
 
-    const corPct = pct >= 80 ? '#27ae60' : pct >= 60 ? '#e67e22' : '#e74c3c';
+// ---------- E-mail (HTML) ----------
+function htmlRelatorio(R) {
+  const { aud } = R;
+  const corPct = R.pct >= 80 ? '#27ae60' : R.pct >= 60 ? '#e67e22' : '#e74c3c';
+  const corStatus = s => s === 'Conforme' ? '#27ae60' : s === 'Não Conforme' ? '#e74c3c' : '#888';
+  const h = escapeHtml;
+  const celula = 'padding:7px 10px;border-bottom:1px solid #eee;font-size:13px';
 
-    const htmlBody = `
+  const resumoSensos = (sensos, perguntas) => sensos.map(s => {
+    const gr = perguntas.filter(p => p.identificacao === s);
+    if (!gr.length) return '';
+    const c = gr.filter(p => pontOf(p) === 'Conforme').length;
+    const nc = gr.filter(p => pontOf(p) === 'Não Conforme').length;
+    return `<tr><td style="${celula}">${h(s.replace('Café - ', ''))}</td>
+      <td style="${celula};text-align:center">${gr.length}</td>
+      <td style="${celula};text-align:center;color:#27ae60;font-weight:600">${c}</td>
+      <td style="${celula};text-align:center;color:#e74c3c;font-weight:600">${nc}</td></tr>`;
+  }).join('');
+
+  const tabelaSensos = (titulo, sensos, perguntas) => `
+    <div style="font-size:14px;font-weight:bold;color:#1565c0;margin:18px 0 8px">${h(titulo)}</div>
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="background:#e3f2fd">
+        <th style="padding:8px 10px;text-align:left;font-size:13px">Senso</th>
+        <th style="padding:8px 10px;text-align:center;font-size:13px">Total</th>
+        <th style="padding:8px 10px;text-align:center;font-size:13px;color:#27ae60">Conformes</th>
+        <th style="padding:8px 10px;text-align:center;font-size:13px;color:#e74c3c">Não Conformes</th></tr></thead>
+      <tbody>${resumoSensos(sensos, perguntas)}</tbody></table>`;
+
+  const linhasDetalhe = (perguntas, comFotos) => perguntas.map(p => {
+    const cs = [1,2,3,4,5].map(n => p[`descricao_constatacao${n}`]).filter(v => v && v.trim())
+      .map((v, i) => `<div style="margin-bottom:4px"><strong>${i + 1}ª:</strong> ${h(v)}</div>`).join('');
+    const fotos = comFotos && p._fotos.length
+      ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${p._fotos.map(src =>
+          `<img src="${src}" style="width:120px;height:120px;object-fit:cover;border-radius:6px;border:1px solid #ddd">`).join('')}</div>` : '';
+    return `<tr>
+      <td style="padding:8px 10px;border-bottom:1px solid #eee;color:#555;font-size:13px;vertical-align:top">${h((p.identificacao || '').replace('Café - ', ''))}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #eee;font-size:13px;vertical-align:top">${h(p.pergunta || '')}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #eee;text-align:center;font-weight:600;font-size:13px;color:${corStatus(pontOf(p))};vertical-align:top">${h(pontOf(p) || '—')}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #eee;font-size:12px;color:#666;vertical-align:top">${cs}${fotos}</td></tr>`;
+  }).join('');
+
+  const tabelaDetalhe = (titulo, perguntas, comFotos) => `
+    <div style="font-size:14px;font-weight:bold;color:#1565c0;margin:18px 0 8px">${h(titulo)}</div>
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="background:#e3f2fd">
+        <th style="padding:8px 10px;text-align:left;font-size:12px;width:100px">Senso</th>
+        <th style="padding:8px 10px;text-align:left;font-size:12px">Critério Avaliado</th>
+        <th style="padding:8px 10px;text-align:center;font-size:12px;width:110px">Status</th>
+        <th style="padding:8px 10px;text-align:left;font-size:12px">Constatação / Evidência</th></tr></thead>
+      <tbody>${linhasDetalhe(perguntas, comFotos)}</tbody></table>`;
+
+  const linhasPontos = [`${R.princ.c.conf} conformes de ${R.princ.c.total} no setor`];
+  if (R.usaLab) linhasPontos.push(R.cLab ? `Laboratório P&D: +${R.cLab.conf} (de ${R.cLab.total})` : 'Laboratório P&D: sem auditoria no mês');
+  if (R.areas.length) linhasPontos.push(`Áreas comuns: ${R.desconto > 0 ? '-' + R.desconto : '0'} (desconto)`);
+
+  const blocoAreas = R.areas.length ? `
+    <div style="font-size:14px;font-weight:bold;color:#1565c0;margin:18px 0 8px">Áreas Comuns vinculadas</div>
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="background:#e3f2fd">
+        <th style="padding:8px 10px;text-align:left;font-size:13px">Área</th>
+        <th style="padding:8px 10px;text-align:center;font-size:13px">Perguntas</th>
+        <th style="padding:8px 10px;text-align:center;font-size:13px;color:#27ae60">Conformes</th>
+        <th style="padding:8px 10px;text-align:center;font-size:13px;color:#e74c3c">Não Conformes</th></tr></thead>
+      <tbody>${R.areas.map(a => a.auditada
+        ? `<tr><td style="${celula}">${h(a.nome)}</td><td style="${celula};text-align:center">${a.c.total}</td>
+            <td style="${celula};text-align:center;color:#27ae60;font-weight:600">${a.c.conf}</td>
+            <td style="${celula};text-align:center;color:#e74c3c;font-weight:600">${a.c.nc}</td></tr>`
+        : `<tr><td style="${celula}">${h(a.nome)}</td><td colspan="3" style="${celula};text-align:center;color:#e65100">Sem auditoria no mês</td></tr>`).join('')}</tbody>
+      <tfoot><tr style="background:#fff5f5"><td colspan="3" style="${celula};color:#e74c3c">Desconto no setor</td>
+        <td style="${celula};text-align:center;font-weight:bold;color:#e74c3c">${R.desconto > 0 ? '-' + R.desconto : '0'}</td></tr></tfoot></table>` : '';
+
+  return `
 <!DOCTYPE html><html><body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,sans-serif">
 <div style="max-width:700px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.1)">
-
-  <!-- Cabeçalho -->
   <div style="background:#1565c0;padding:24px 28px">
     <div style="color:#fff;font-size:20px;font-weight:bold">Relatório de Auditoria 5S</div>
     <div style="color:#bbdefb;font-size:13px;margin-top:6px">
-      Setor: <strong style="color:#fff">${aud.setor}</strong> &nbsp;|&nbsp;
-      Subsetor: <strong style="color:#fff">${aud.subsetor}</strong> &nbsp;|&nbsp;
-      Data: <strong style="color:#fff">${dataFmt}</strong> &nbsp;|&nbsp;
-      Formulário: <strong style="color:#fff">#${aud.ID}</strong>
-    </div>
-    <div style="color:#bbdefb;font-size:12px;margin-top:4px">Auditor: ${aud.auditor||'—'}</div>
+      Setor: <strong style="color:#fff">${h(aud.setor)}</strong> &nbsp;|&nbsp;
+      Subsetor: <strong style="color:#fff">${h(aud.subsetor)}</strong> &nbsp;|&nbsp;
+      Data: <strong style="color:#fff">${R.dataFmt}</strong> &nbsp;|&nbsp;
+      Formulário: <strong style="color:#fff">#${aud.ID}</strong></div>
+    <div style="color:#bbdefb;font-size:12px;margin-top:4px">Auditor: ${h(aud.auditor || '—')}</div>
   </div>
-
   <div style="padding:24px 28px">
-
-    <!-- Conformidade geral -->
-    <div style="background:#f8f9fa;border-radius:6px;padding:14px 18px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center">
-      <div>
-        <div style="font-size:13px;color:#555">Conformidade geral</div>
-        <div style="font-size:28px;font-weight:bold;color:${corPct}">${pct}%</div>
-      </div>
-      <div style="text-align:right;font-size:13px;color:#555">
-        <div>${totalConf} conformes de ${totalGeral} itens</div>
-        <div style="color:#e74c3c">${totalNC} não conforme${totalNC!==1?'s':''}</div>
-      </div>
+    <div style="background:#f8f9fa;border-radius:6px;padding:14px 18px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+      <div><div style="font-size:13px;color:#555">${R.ehComum ? 'Pontuação da área' : 'Pontuação total da área'}</div>
+        <div style="font-size:28px;font-weight:bold;color:${corPct}">${R.pontosTotal} pts</div></div>
+      <div style="text-align:right;font-size:13px;color:#555">${linhasPontos.map(l => `<div>${h(l)}</div>`).join('')}
+        <div style="color:${corPct}">Conformidade: ${R.pct}%</div></div>
     </div>
-
-    <!-- Resultado por Senso -->
-    <div style="font-size:14px;font-weight:bold;color:#1565c0;margin-bottom:8px">Resultado por Senso</div>
-    <table style="width:100%;border-collapse:collapse;margin-bottom:24px">
-      <thead>
-        <tr style="background:#e3f2fd">
-          <th style="padding:8px 10px;text-align:left;font-size:13px">Senso</th>
-          <th style="padding:8px 10px;text-align:center;font-size:13px">Total</th>
-          <th style="padding:8px 10px;text-align:center;font-size:13px;color:#27ae60">Conformes</th>
-          <th style="padding:8px 10px;text-align:center;font-size:13px;color:#e74c3c">Não Conformes</th>
-        </tr>
-      </thead>
-      <tbody>${linhasResumo}</tbody>
-      <tfoot>
-        <tr style="background:#f8f9fa;font-weight:bold">
-          <td style="padding:8px 10px;font-size:13px">TOTAL</td>
-          <td style="padding:8px 10px;text-align:center;font-size:13px">${totalGeral}</td>
-          <td style="padding:8px 10px;text-align:center;font-size:13px;color:#27ae60">${totalConf}</td>
-          <td style="padding:8px 10px;text-align:center;font-size:13px;color:#e74c3c">${totalNC}</td>
-        </tr>
-        ${ncCafe > 0 ? `<tr style="background:#fff5f5">
-          <td colspan="3" style="padding:7px 10px;font-size:13px;color:#e74c3c">
-            Desconto Área Comum${cafeName ? ' (' + cafeName + ')' : ''}
-          </td>
-          <td style="padding:7px 10px;text-align:center;font-size:13px;font-weight:bold;color:#e74c3c">-${ncCafe}</td>
-        </tr>` : ''}
-      </tfoot>
-    </table>
-
-    <!-- Detalhamento por critério -->
-    <div style="font-size:14px;font-weight:bold;color:#1565c0;margin-bottom:8px">Detalhamento por Critério</div>
-    <table style="width:100%;border-collapse:collapse;margin-bottom:24px">
-      <thead>
-        <tr style="background:#e3f2fd">
-          <th style="padding:8px 10px;text-align:left;font-size:12px;width:100px">Senso</th>
-          <th style="padding:8px 10px;text-align:left;font-size:12px">Critério Avaliado</th>
-          <th style="padding:8px 10px;text-align:center;font-size:12px;width:110px">Status</th>
-          <th style="padding:8px 10px;text-align:left;font-size:12px">Constatação / Evidência</th>
-        </tr>
-      </thead>
-      <tbody>${linhasDetalhe}</tbody>
-    </table>
-
-    <!-- Rodapé -->
-    <div style="border-top:1px solid #eee;padding-top:16px;margin-top:8px">
+    ${tabelaSensos(`Resultado por Senso — ${aud.subsetor}`, R.sensos, R.princ.perguntas)}
+    ${R.usaLab && R.cLab ? tabelaSensos('Laboratório P&D — Resultado por Senso', sensosDasPerguntas('', R.lab.perguntas), R.lab.perguntas) : ''}
+    ${blocoAreas}
+    ${tabelaDetalhe(`Detalhamento por Critério — ${aud.subsetor}`, R.princ.perguntas, true)}
+    ${R.lab && R.lab.auditada ? tabelaDetalhe('Detalhamento — Laboratório P&D', R.lab.perguntas, false) : ''}
+    ${R.areas.filter(a => a.auditada).map(a => tabelaDetalhe(`Detalhamento — ${a.nome}`, a.perguntas, false)).join('')}
+    <div style="font-size:12px;color:#888;margin-top:10px">As fotos de todas as constatações estão no PDF anexo.</div>
+    <div style="border-top:1px solid #eee;padding-top:16px;margin-top:16px">
       <div style="font-size:13px;color:#444;margin-bottom:4px">Atenciosamente,</div>
       <div style="font-size:13px;font-weight:bold;color:#1565c0">Equipe de Melhoria Contínua</div>
       <div style="font-size:11px;color:#aaa;margin-top:10px">Documento gerado automaticamente pelo sistema de Melhoria Contínua Inova.</div>
     </div>
   </div>
-</div>
-</body></html>`;
+</div></body></html>`;
+}
 
-    const docDef = gerarDocPdf(aud, perguntasFotos, sensos, dataFmt, pct, totalConf, totalNC, totalGeral, ncCafe, cafeName);
-    const pdfBase64 = await new Promise(resolve => pdfMake.createPdf(docDef).getBase64(resolve));
+// ---------- Visualizar / baixar PDF ----------
+let _pdfBlobUrl = null, _pdfNome = 'relatorio.pdf';
 
-    const nomeArquivo = `Relatorio_5S_${aud.subsetor.replace(/[^a-zA-Z0-9]/g,'_')}_${mesAno.replace(' ','_')}.pdf`;
+async function mostrarPdf(docDef, nome, titulo) {
+  await carregarPdfMake();
+  return new Promise((resolve, reject) => {
+    try {
+      pdfMake.createPdf(docDef).getBlob(blob => {
+        if (_pdfBlobUrl) URL.revokeObjectURL(_pdfBlobUrl);
+        _pdfBlobUrl = URL.createObjectURL(blob);
+        _pdfNome = nome;
+        document.getElementById('pdfTitulo').textContent = titulo || nome;
+        document.getElementById('pdfFrame').src = _pdfBlobUrl;
+        document.getElementById('modalPdf').classList.add('open');
+        resolve();
+      });
+    } catch (e) { reject(e); }
+  });
+}
+function baixarPdfAtual() {
+  if (!_pdfBlobUrl) return;
+  const a = document.createElement('a');
+  a.href = _pdfBlobUrl; a.download = _pdfNome;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function abrirPdfNovaGuia() { if (_pdfBlobUrl) window.open(_pdfBlobUrl, '_blank'); }
+function fecharPdf() {
+  document.getElementById('modalPdf').classList.remove('open');
+  document.getElementById('pdfFrame').src = 'about:blank';
+}
 
-    // Envia via Microsoft Graph (token específico para Graph, não SharePoint)
-    const graphToken = await getGraphToken();
-    const payload = {
-      message: {
-        subject: `Relatório Auditoria 5S — ${aud.subsetor} — ${mesAno}`,
-        body: { contentType: 'HTML', content: htmlBody },
-        toRecipients: destinatario.split(';').map(e => e.trim()).filter(Boolean).map(e => ({ emailAddress: { address: e } })),
-        ccRecipients: [{ emailAddress: { address: CONFIG.adminEmail } }],
-        attachments: [{
-          '@odata.type': '#microsoft.graph.fileAttachment',
-          name: nomeArquivo,
-          contentType: 'application/pdf',
-          contentBytes: pdfBase64,
-          isInline: false,
-        }],
-      },
-      saveToSentItems: true,
-    };
-
-    const resp = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + graphToken,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!resp.ok) {
-      const err = await resp.text();
-      throw new Error(err.slice(0, 200));
-    }
-
-    showToast(`E-mail enviado para ${destinatario}`);
+async function exportarPDF(id) {
+  showLoading(true);
+  try {
+    const R = await montarRelatorio(id);
+    await mostrarPdf(gerarDocPdf(R), R.nomeArq, `${R.aud.subsetor} — ${R.mesAno}`);
   } catch (e) {
-    showToast('Erro ao enviar e-mail: ' + e.message);
+    showToast('Erro ao gerar PDF: ' + e.message);
+    console.error(e);
   } finally {
     showLoading(false);
   }
 }
 
-// ===========================================================
-// GERAÇÃO DE DOCUMENTO pdfmake (compartilhada por exportarPDF e enviarEmail)
-// ===========================================================
-function gerarDocPdf(aud, perguntasComFotos, sensos, dataFmt, pct, totalConf, totalNC, totalGeral, ncCafe, cafeName) {
-  const corPct = pct >= 80 ? '#27ae60' : pct >= 60 ? '#e67e22' : '#e74c3c';
-  const corStatus = s => s === 'Conforme' ? '#27ae60' : s === 'Não Conforme' ? '#e74c3c' : '#888888';
-  const th = (text, extra = {}) => ({ text, bold: true, fontSize: 9, fillColor: '#dce8fb', ...extra });
-
-  // Tabela resumo por senso
-  const resumoBody = [[
-    th('Senso'), th('Total', { alignment: 'center' }),
-    th('Conformes', { alignment: 'center', color: '#27ae60' }),
-    th('Não Conformes', { alignment: 'center', color: '#e74c3c' })
-  ]];
-  for (const s of sensos) {
-    const gr = perguntasComFotos.filter(p => p.identificacao === s);
-    const c  = gr.filter(p => p.pontuacao === 'Conforme').length;
-    const nc = gr.filter(p => p.pontuacao === 'Não Conforme').length;
-    resumoBody.push([
-      { text: s.replace('Café - ', ''), fontSize: 9 },
-      { text: String(gr.length), fontSize: 9, alignment: 'center' },
-      { text: String(c),  fontSize: 9, alignment: 'center', color: '#27ae60', bold: true },
-      { text: String(nc), fontSize: 9, alignment: 'center', color: '#e74c3c', bold: true }
-    ]);
+async function enviarEmail(id) {
+  const aud0 = cacheAuditorias.find(a => a.ID === id);
+  if (!aud0) return;
+  const setorInfo = cacheSetores.find(s => s.subsetor === aud0.subsetor);
+  const destinatario = setorInfo?.notificar || '';
+  if (!destinatario) {
+    showToast('Nenhum e-mail de notificação cadastrado para este subsetor.');
+    return;
   }
-  resumoBody.push([
-    { text: 'TOTAL', bold: true, fontSize: 9, fillColor: '#f0f0f0' },
-    { text: String(totalGeral), bold: true, fontSize: 9, alignment: 'center', fillColor: '#f0f0f0' },
-    { text: String(totalConf), bold: true, fontSize: 9, alignment: 'center', color: '#27ae60', fillColor: '#f0f0f0' },
-    { text: String(totalNC),   bold: true, fontSize: 9, alignment: 'center', color: '#e74c3c', fillColor: '#f0f0f0' }
-  ]);
-  if (ncCafe > 0) {
-    const labelCafe = 'Desconto Área Comum' + (cafeName ? ' (' + cafeName + ')' : '');
-    resumoBody.push([
-      { text: labelCafe, colSpan: 3, color: '#e74c3c', fontSize: 9, fillColor: '#fff0f0' }, {}, {},
-      { text: '-' + ncCafe, alignment: 'center', color: '#e74c3c', bold: true, fontSize: 9, fillColor: '#fff0f0' }
-    ]);
-  }
-
-  // Tabela detalhamento por critério
-  const detalheBody = [[
-    th('Senso'), th('Critério Avaliado'),
-    th('Status', { alignment: 'center' }), th('Constatação / Evidência')
-  ]];
-  for (const p of perguntasComFotos) {
-    const consts = [1,2,3,4,5].map(n => p['descricao_constatacao' + n]).filter(v => v?.trim());
-    const constStack = consts.length
-      ? consts.map((v, i) => ({ text: (i + 1) + 'ª: ' + v, fontSize: 8, margin: [0, 1, 0, 0] }))
-      : [{ text: '—', color: '#aaaaaa', fontSize: 8 }];
-    const fotosNode = p._fotos.length > 0
-      ? [{ columns: p._fotos.slice(0, 4).map(src => ({ image: src, width: 65, height: 65, margin: [0, 3, 3, 0] })), margin: [0, 4, 0, 0] }]
-      : [];
-    detalheBody.push([
-      { text: (p.identificacao || '').replace('Café - ', ''), fontSize: 8, color: '#555555' },
-      { text: p.pergunta || '', fontSize: 8 },
-      { text: p.pontuacao || '—', fontSize: 8, alignment: 'center', bold: true, color: corStatus(p.pontuacao) },
-      { stack: [...constStack, ...fotosNode], fontSize: 8 }
-    ]);
-  }
-
-  return {
-    pageSize: 'A4',
-    pageMargins: [20, 20, 20, 20],
-    content: [
-      { text: 'Relatório de Auditoria 5S', fontSize: 16, bold: true, color: '#1565c0', margin: [0, 0, 0, 4] },
-      {
-        text: [
-          { text: 'Setor: ', bold: true }, { text: aud.setor + '  ' },
-          { text: 'Subsetor: ', bold: true }, { text: aud.subsetor + '  ' },
-          { text: 'Data: ', bold: true }, { text: dataFmt + '  ' },
-          { text: 'Auditor: ', bold: true }, { text: aud.auditor || '—' }
-        ],
-        fontSize: 9, color: '#555555', margin: [0, 0, 0, 10]
-      },
-      {
-        table: {
-          widths: ['auto', '*'],
-          body: [[
-            {
-              stack: [
-                { text: 'Conformidade geral', fontSize: 9, color: '#555555' },
-                { text: pct + '%', fontSize: 20, bold: true, color: corPct }
-              ],
-              fillColor: '#f5f5f5', border: [false, false, false, false], margin: [8, 8, 8, 8]
-            },
-            {
-              stack: [
-                { text: String(totalConf) + ' conformes de ' + String(totalGeral) + ' itens', fontSize: 9, alignment: 'right' },
-                { text: String(totalNC) + ' não conforme' + (totalNC !== 1 ? 's' : ''), fontSize: 9, color: '#e74c3c', alignment: 'right' }
-              ],
-              fillColor: '#f5f5f5', border: [false, false, false, false], margin: [8, 8, 8, 8]
-            }
-          ]]
-        },
-        layout: 'noBorders',
-        margin: [0, 0, 0, 14]
-      },
-      { text: 'Resultado por Senso', fontSize: 10, bold: true, color: '#1565c0', margin: [0, 0, 0, 4] },
-      { table: { widths: ['*', 38, 62, 78], body: resumoBody }, margin: [0, 0, 0, 14] },
-      { text: 'Detalhamento por Critério', fontSize: 10, bold: true, color: '#1565c0', margin: [0, 0, 0, 4] },
-      { table: { widths: [52, '*', 58, '*'], body: detalheBody }, margin: [0, 0, 0, 12] },
-      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.5, lineColor: '#eeeeee' }], margin: [0, 4, 0, 6] },
-      { text: 'Atenciosamente,', fontSize: 9, color: '#444444' },
-      { text: 'Equipe de Melhoria Contínua', fontSize: 9, bold: true, color: '#1565c0' }
-    ],
-    defaultStyle: { font: 'Roboto' }
-  };
-}
-
-// ===========================================================
-// EXPORTAR PDF
-// ===========================================================
-async function exportarPDF(id) {
-  const aud = cacheAuditorias.find(a => a.ID === id);
-  if (!aud) return;
   showLoading(true);
   try {
-    const [audCompleto, perguntas] = await Promise.all([
-      spGetItem(LISTS.formulario, id),
-      spGet(LISTS.auditoria, `id_formulario_auditoria eq '${aud.ID}'`, 'ID,identificacao,pergunta,pontuacao,descricao_constatacao1,descricao_constatacao2,descricao_constatacao3,descricao_constatacao4,descricao_constatacao5,foto1,foto2,foto3,foto4,foto5'),
-    ]);
-
-    const isComum = audCompleto.setor === 'Área Comum';
-    const sensos = isComum
-      ? ['Café - Organização e Limpeza','Café - Padronização','Café - Disciplina']
-      : ['Utilização','Organização','Limpeza','Padronização','Disciplina'];
-
-    const totalGeral = perguntas.length;
-    const totalConf  = perguntas.filter(p => p.pontuacao === 'Conforme').length;
-    const totalNC    = perguntas.filter(p => p.pontuacao === 'Não Conforme').length;
-    const pct = totalGeral > 0 ? Math.round((totalConf / totalGeral) * 100) : 0;
-    const corPct = pct >= 80 ? '#27ae60' : pct >= 60 ? '#e67e22' : '#e74c3c';
-
-    const dataRef = audCompleto.data_auditoria || audCompleto.Created;
-    const dataFmt = dataRef ? new Date(dataRef).toLocaleDateString('pt-BR') : '—';
-    const mesesNome = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-    const mesAno = dataRef ? `${mesesNome[new Date(dataRef).getMonth()]} ${new Date(dataRef).getFullYear()}` : '';
-
-    const ncCafe = parseInt(audCompleto.nao_conforme_cafe) || 0;
-    const cafeName = (() => {
-      const info = cacheSetores.find(s => s.subsetor === aud.subsetor);
-      return (info?.areas_comuns || '').split(';').map(x => x.trim()).filter(Boolean).join(', ');
-    })();
-
-    const spToken = await getToken();
-
-    const fetchDataUriPDF = async url => {
-      if (!url) return null;
-      try {
-        const r = await fetch(url, { headers: { 'Authorization': 'Bearer ' + spToken } });
-        if (!r.ok) return null;
-        const buf = await r.arrayBuffer();
-        const ct = r.headers.get('content-type') || '';
-        const mime = ct.startsWith('image/') ? ct.split(';')[0] : 'image/jpeg';
-        const bytes = new Uint8Array(buf);
-        let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-        return `data:${mime};base64,` + btoa(bin);
-      } catch { return null; }
+    const R = await montarRelatorio(id);
+    const htmlBody = htmlRelatorio(R);
+    await carregarPdfMake();
+    const pdfBase64 = await new Promise(resolve => pdfMake.createPdf(gerarDocPdf(R)).getBase64(resolve));
+    const graphToken = await getGraphToken();
+    const payload = {
+      message: {
+        subject: `Relatório Auditoria 5S — ${R.aud.subsetor} — ${R.mesAno}`,
+        body: { contentType: 'HTML', content: htmlBody },
+        toRecipients: destinatario.split(';').map(e => e.trim()).filter(Boolean).map(e => ({ emailAddress: { address: e } })),
+        ccRecipients: [{ emailAddress: { address: CONFIG.adminEmail } }],
+        attachments: [{
+          '@odata.type': '#microsoft.graph.fileAttachment',
+          name: R.nomeArq, contentType: 'application/pdf', contentBytes: pdfBase64, isInline: false,
+        }],
+      },
+      saveToSentItems: true,
     };
-
-    const perguntasComFotos = await Promise.all(perguntas.map(async p => {
-      const fotos = (await Promise.all([1,2,3,4,5].map(n => {
-        const url = extrairUrlFoto(p[`foto${n}`], p.ID);
-        return url ? fetchDataUriPDF(url) : Promise.resolve(null);
-      }))).filter(Boolean);
-      return { ...p, _fotos: fotos };
-    }));
-
-    const nomeArquivoPDF = `Relatorio_5S_${aud.subsetor.replace(/[^a-zA-Z0-9]/g,'_')}_${mesAno.replace(' ','_')}.pdf`;
-    const docDef = gerarDocPdf(aud, perguntasComFotos, sensos, dataFmt, pct, totalConf, totalNC, totalGeral, ncCafe, cafeName);
-    pdfMake.createPdf(docDef).download(nomeArquivoPDF);
-    showToast('PDF baixado com sucesso!');
+    const resp = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + graphToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!resp.ok) throw new Error((await resp.text()).slice(0, 200));
+    showToast(`E-mail enviado para ${destinatario}`);
   } catch (e) {
-    showToast('Erro ao gerar PDF: ' + e.message);
+    showToast('Erro ao enviar e-mail: ' + e.message);
+    console.error(e);
   } finally {
     showLoading(false);
   }
@@ -2604,6 +2730,7 @@ function renderVinculoCheckboxes() {
 async function salvarVinculoArea() {
   const area = document.getElementById('vinculoAreaSelect').value;
   if (!area) return;
+  if (!cadastroSetorCompleto) { showToast('Não foi possível ler os vínculos atuais. Nada foi salvo.'); return; }
   showLoading(true);
   try {
     const checkboxes = document.querySelectorAll('#vinculoCheckboxList input[type=checkbox]');
@@ -2635,6 +2762,7 @@ async function salvarVinculoArea() {
 }
 
 async function salvarBonusLab() {
+  if (!cadastroSetorCompleto) { showToast('Não foi possível ler o cadastro atual. Nada foi salvo.'); return; }
   showLoading(true);
   try {
     const checkboxes = document.querySelectorAll('#bonusLabList input[type=checkbox]');
@@ -2643,9 +2771,8 @@ async function salvarBonusLab() {
       const id = parseInt(cb.dataset.id);
       const setor = cacheSetores.find(s => s.ID === id);
       if (!setor) continue;
-      const novoValor = cb.checked ? 'Sim' : 'Não';
-      if ((setor.bonus_lab || 'Não') !== novoValor) {
-        promises.push(spPatch(LISTS.setor, id, { bonus_lab: novoValor }));
+      if ((setor.laboratorio === true) !== cb.checked) {
+        promises.push(spPatch(LISTS.setor, id, { laboratorio: cb.checked }));
       }
     }
     await Promise.all(promises);
@@ -3141,6 +3268,43 @@ async function excluirSetor(id, nome) {
 // ===========================================================
 // RELAÇÃO DE PERGUNTAS
 // ===========================================================
+async function verificarPerguntas() {
+  const box = document.getElementById('verificacaoPerguntas');
+  showLoading(true);
+  try {
+    await carregarCacheSetores();
+    await carregarCachePerguntas();
+    const lista = cacheSetores.slice().sort((x, y) =>
+      (x.setor || '').localeCompare(y.setor || '', 'pt-BR') || (x.subsetor || '').localeCompare(y.subsetor || '', 'pt-BR'));
+    let problemas = 0;
+    const linhas = lista.map(st => {
+      const ehAC = st.setor === 'Área Comum';
+      const chave = k => ehAC ? normSensoAC(k) : k;
+      const esperados = ehAC ? SENSOS_AC : SENSOS_PADRAO;
+      const pergs = cachePerguntas.filter(p => Number(p.setorId) === st.ID);
+      const porSenso = {};
+      pergs.forEach(p => { const k = chave(p.identificacao || '(vazio)'); porSenso[k] = (porSenso[k] || 0) + 1; });
+      const avisos = [];
+      if (!pergs.length) avisos.push('sem perguntas');
+      Object.keys(porSenso).filter(k => !esperados.includes(k)).forEach(k => avisos.push(`senso fora do padrão: ${k}`));
+      if (pergs.length) esperados.filter(e => !porSenso[e]).forEach(e => avisos.push(`sem perguntas de ${e}`));
+      if (avisos.length) problemas++;
+      const dist = esperados.map(e => `${e.replace('Organização e Limpeza', 'Org. e Limp.').slice(0, 5)}: ${porSenso[e] || 0}`).join(' · ');
+      return `<tr style="border-bottom:1px solid #eee">
+        <td style="padding:6px;font-size:12px"><b>${escapeHtml(st.subsetor)}</b><div style="color:#888">${escapeHtml(st.setor)}</div></td>
+        <td style="padding:6px;text-align:center;font-weight:700">${pergs.length}</td>
+        <td style="padding:6px;font-size:11px;color:#666">${dist}</td>
+        <td style="padding:6px;font-size:12px;color:${avisos.length ? '#c62828' : '#2e7d32'}">${avisos.length ? '⚠️ ' + escapeHtml(avisos.join('; ')) : '✅ ok'}</td></tr>`;
+    }).join('');
+    box.innerHTML = `<div style="font-size:13px;margin-bottom:6px"><b>${lista.length}</b> subsetores · <b style="color:${problemas ? '#c62828' : '#2e7d32'}">${problemas}</b> com aviso</div>
+      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:520px">
+        <thead><tr style="background:#f0f0f0;font-size:12px"><th style="padding:6px;text-align:left">Subsetor</th><th style="padding:6px">Perguntas</th><th style="padding:6px;text-align:left">Por senso</th><th style="padding:6px;text-align:left">Situação</th></tr></thead>
+        <tbody>${linhas}</tbody></table></div>`;
+  } catch (e) {
+    showToast('Erro: ' + e.message); console.error(e);
+  } finally { showLoading(false); }
+}
+
 function popularFiltroSetoresPerg() {
   const sel = document.getElementById('filtroSetorPerg');
   const anterior = sel.value;
@@ -3171,7 +3335,16 @@ function filtroSetorPergChange() {
   renderListaPerguntas();
 }
 
-function renderListaPerguntas() {
+let pergLimite = 60;
+let _pergTimer = null;
+function renderListaPerguntasDebounce() {   // pesquisa por texto: espera parar de digitar
+  clearTimeout(_pergTimer);
+  _pergTimer = setTimeout(() => renderListaPerguntas(), 250);
+}
+function mostrarMaisPerguntas() { pergLimite += 60; renderListaPerguntas(true); }
+
+function renderListaPerguntas(manterLimite) {
+  if (manterLimite !== true) pergLimite = 60;
   const filtroSenso = document.getElementById('filtroSensoPerg')?.value || '';
   const filtroSetor = document.getElementById('filtroSetorPerg')?.value || '';
   const filtroSub   = document.getElementById('filtroSubsetorPerg')?.value || '';
@@ -3189,7 +3362,9 @@ function renderListaPerguntas() {
     container.innerHTML = '<div class="empty">Nenhuma pergunta encontrada.</div>';
     return;
   }
-  container.innerHTML = filtradas.map(p =>
+  const visiveis = filtradas.slice(0, pergLimite);
+  const resto = filtradas.length - visiveis.length;
+  container.innerHTML = visiveis.map(p =>
     `<div class="list-item" id="pergRow${p.ID}">
       <div style="flex:1">
         <div class="list-item-sub">${p.identificacao} · ${p.setor || 'Todos'}${p.subsetor ? ' › ' + p.subsetor : ''}</div>
@@ -3200,7 +3375,9 @@ function renderListaPerguntas() {
         <button class="icon-btn" style="color:var(--red)" onclick="excluirPergunta(${p.ID})">🗑️</button>
       </div>
     </div>`
-  ).join('');
+  ).join('') + (resto > 0
+    ? `<button type="button" class="btn btn-sm btn-outline" onclick="mostrarMaisPerguntas()">Mostrar mais (${resto} restantes de ${filtradas.length})</button>`
+    : `<div style="font-size:12px;color:#888;text-align:center;padding:6px">${filtradas.length} pergunta(s)</div>`);
 }
 
 function atualizarSubsetoresPerg(setorVal, selectId, valorAtual) {
@@ -3223,7 +3400,7 @@ function editarPerguntaInline(id) {
   const p = cachePerguntas.find(x => x.ID === id);
   if (!p) return;
   const sensoOpts = ['Utilização','Organização','Limpeza','Padronização','Disciplina',
-    'Café - Organização e Limpeza','Café - Padronização','Café - Disciplina']
+    'Organização e Limpeza','Café - Organização e Limpeza','Café - Padronização','Café - Disciplina']
     .map(s => `<option value="${s}" ${s===p.identificacao?'selected':''}>${s}</option>`).join('');
   const setorOpts = ['','Produção','Administrativo','Área Comum']
     .map(s => `<option value="${s}" ${(p.setor||'')===s?'selected':''}>${s||'Todos'}</option>`).join('');
@@ -3326,10 +3503,11 @@ let escDetalheId = null;
 
 function escUrl(list) { return `${ESC.site}/_api/web/lists/getbytitle('${list}')`; }
 
-async function escGet(list, filter = '', orderby = '') {
+async function escGet(list, filter = '', orderby = '', select = '') {
   const token = await getToken();
   let url = `${escUrl(list)}/items?$top=5000`;
   if (filter) url += `&$filter=${encodeURIComponent(filter)}`;
+  if (select) url += `&$select=${select}`;
   if (orderby) url += `&$orderby=${orderby}`;
   const r = await fetch(url, { headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json;odata=nometadata' } });
   if (!r.ok) throw new Error('Erro ao ler ' + list + ': ' + r.status);
@@ -3453,7 +3631,7 @@ async function escInitRelacao() {
     document.getElementById('escFaixa').value = '';
     document.getElementById('escAuditores').innerHTML = cacheAuditores.map(a => `<option>${escHtml(a.auditor)}</option>`).join('');
     escValidarInicio();
-    await escRenderLista();
+    await escRenderLista(true);
   } catch (e) {
     showToast('Erro: ' + e.message); console.error(e);
   } finally { showLoading(false); }
@@ -3472,10 +3650,12 @@ function escValidarInicio() {
   document.getElementById('escBtnIniciar').disabled = !ok;
 }
 
-async function escRenderLista() {
+let escListaCache = null;   // trocar o filtro não busca tudo de novo no SharePoint
+async function escRenderLista(forcar) {
   const box = document.getElementById('escLista');
   if (!escConfig) await escCarregarConfig();
-  const todos = await escGet(ESC.auditorias, '', 'Created desc');
+  if (forcar || !escListaCache) escListaCache = await escGet(ESC.auditorias, '', 'Created desc');
+  const todos = escListaCache;
   escInitFiltros(todos);
   const mes = document.getElementById('escFiltroMes').value;
   const ano = document.getElementById('escFiltroAno').value;
@@ -3500,7 +3680,7 @@ async function escRenderLista() {
         </div>
         <div style="text-align:right;font-weight:700;color:${cor};white-space:nowrap">${escPct(nota)}<br><span style="font-size:11px;font-weight:400">${a.pontos ?? ''} de ${a.pontosMax ?? ''}</span></div>
         <div style="display:flex;flex-direction:column;gap:2px">
-          <button type="button" class="icon-btn" onclick="event.stopPropagation();escExportarPDF(${a.ID})" title="Exportar PDF" aria-label="Exportar PDF">📄</button>
+          <button type="button" class="icon-btn" onclick="event.stopPropagation();escExportarPDF(${a.ID})" title="Visualizar / baixar PDF" aria-label="Exportar PDF">📄</button>
           <button type="button" class="icon-btn" onclick="event.stopPropagation();escEnviarEmail(${a.ID})" title="Enviar por e-mail" aria-label="Enviar por e-mail">📧</button>
         </div>
       </div></div>`;
@@ -3653,14 +3833,14 @@ function escRenderConstatacoes(i) {
   }).join('');
 }
 
-function escSelecionarFoto(input, i, k) {
-  const file = input.files && input.files[0];
-  if (!file) return;
+async function escSelecionarFoto(input, i, k) {
+  const original = input.files && input.files[0];
+  if (!original) return;
   const c = escAtual.perguntas[i].const[k];
+  const file = await reduzirImagem(original);
   c.foto = file; c.fotoUrl = '';
-  const reader = new FileReader();
-  reader.onload = e => { c.preview = e.target.result; escRenderConstatacoes(i); };
-  reader.readAsDataURL(file);
+  c.preview = URL.createObjectURL(file);
+  escRenderConstatacoes(i);
 }
 
 function escRemoverFoto(i, k) {
@@ -3932,13 +4112,13 @@ async function escCarregarResultado() {
   showLoading(true);
   try {
     if (!escConfig) await escCarregarConfig();
-    await carregarCacheSetores(); // leitura dos vínculos atuais (areas_comuns, bonus_lab)
+    if (!cacheSetores.length || !cadastroSetorCompleto) await carregarCacheSetores(); // vínculos atuais (areas_comuns, laboratorio)
     const todas = await escGet(ESC.auditorias);
     const audits = escAuditsDoMes(todas, mes, ano);
     if (!audits.length) { box.innerHTML = '<div class="empty">Nenhuma auditoria por escala neste mês.</div>'; return; }
 
     const ids = audits.map(a => Number(a.ID));
-    const respostas = (await escGet(ESC.respostas)).filter(r => ids.includes(Number(r.auditoriaId)));
+    const respostas = (await escGet(ESC.respostas, '', '', 'ID,auditoriaId,senso,nota')).filter(r => ids.includes(Number(r.auditoriaId)));
     const { linhas, ac, lab } = escCalcularMes(audits, respostas);
 
     // Notas finais dos meses anteriores (para o desempate, igual ao dashboard)
@@ -4027,16 +4207,7 @@ async function escMontarRelatorio(id) {
   if (!escConfig) await escCarregarConfig();
   const { cab, resp } = await escCarregarAuditoria(id);
   const token = await getToken();
-  const paraDataUri = async url => {
-    try {
-      const r = await fetch(escFotoApi(url), { headers: { 'Authorization': 'Bearer ' + token } });
-      if (!r.ok) return null;
-      const buf = new Uint8Array(await r.arrayBuffer());
-      const ct = (r.headers.get('content-type') || '').split(';')[0];
-      let bin = ''; for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
-      return `data:${ct.startsWith('image/') ? ct : 'image/jpeg'};base64,` + btoa(bin);
-    } catch { return null; }
-  };
+  const paraDataUri = url => fotoParaDataUri(escFotoApi(url), token);
   const itens = await Promise.all(resp.map(async r => {
     const consts = await Promise.all(escLerConsts(r).map(async c => ({ ...c, img: c.foto ? await paraDataUri(c.foto) : null })));
     return { ...r, consts };
@@ -4052,7 +4223,86 @@ async function escMontarRelatorio(id) {
   const dataFmt = d.toLocaleDateString('pt-BR');
   const mesAno = `${ESC_MESES[d.getMonth()]} ${d.getFullYear()}`;
   const nomeArq = `Relatorio_5S_Escala_${(cab.subsetor || '').replace(/[^a-zA-Z0-9]/g, '_')}_${mesAno.replace(' ', '_')}.pdf`;
-  return { cab, itens, resumo, dataFmt, mesAno, nomeArq };
+  // Áreas comuns e laboratório vinculados (mesmo mês) + nota final 70/30
+  let extra = null;
+  try {
+    if (!cacheSetores.length || !cadastroSetorCompleto) await carregarCacheSetores();
+    const todas = await escGet(ESC.auditorias);
+    const doMes = escAuditsDoMes(todas, d.getMonth() + 1, d.getFullYear());
+    const idsMes = doMes.map(a => Number(a.ID));
+    const respMes = (await escGet(ESC.respostas)).filter(r => idsMes.includes(Number(r.auditoriaId)));
+    const calc = escCalcularMes(doMes, respMes);
+    const linha = calc.linhas.find(l => Number(l.a.ID) === Number(cab.ID));
+    if (linha) {
+      const itensNC = au => respMes.filter(r => Number(r.auditoriaId) === Number(au.ID) && Number(r.nota) < 3)
+        .map(r => ({ senso: r.senso, pergunta: r.Title, nota: Number(r.nota), evid: r.evidencias || 0, consts: escLerConsts(r) }));
+      extra = {
+        linha,
+        areas: linha.areas.map(nome => { const v = calc.ac[nome]; return { nome, ac: v || null, itens: v ? itensNC(v.a) : [] }; }),
+        lab: linha.labInfo.startsWith('inclui') && calc.lab ? { a: calc.lab, itens: itensNC(calc.lab) } : null,
+      };
+    }
+  } catch (e) { console.warn('Áreas comuns/laboratório não carregados no relatório:', e); }
+  return { cab, itens, resumo, dataFmt, mesAno, nomeArq, extra };
+}
+
+function escBlocoExtra(R) {
+  const E = R.extra;
+  if (!E) return [];
+  const L = E.linha;
+  const th = (t, x = {}) => ({ text: t, bold: true, fontSize: 9, fillColor: '#ede7f6', ...x });
+  const cor = v => v >= escConfig.meta ? '#2e7d32' : '#c62828';
+  const caixa = (rot, val, c) => ({ stack: [{ text: rot, fontSize: 9, color: '#555' }, { text: val, fontSize: 14, bold: true, color: c || '#222' }], fillColor: '#f5f5f5', margin: [8, 6, 8, 6] });
+  const out = [
+    { table: { widths: ['*', '*', '*'], body: [[
+        caixa('Setor (70%)', escPct(L.notaSetor)),
+        caixa('Áreas comuns (30%)', L.mediaAC === null ? '—' : escPct(L.mediaAC)),
+        caixa('Nota final', escPct(L.final), cor(L.final))]] },
+      layout: 'noBorders', margin: [0, 0, 0, 6] }
+  ];
+  if (L.labInfo) out.push({ text: L.labInfo + (L.labInfo.startsWith('inclui') ? ' (as perguntas do laboratório estão somadas à nota do setor)' : ''), fontSize: 8, color: L.labInfo.startsWith('inclui') ? '#5e35b1' : '#e65100', margin: [0, 0, 0, 6] });
+  if (E.areas.length) {
+    const body = [[th('Área comum vinculada'), th('Pontos', { alignment: 'center' }), th('Nota', { alignment: 'center' }), th('Situação', { alignment: 'center' })]];
+    E.areas.forEach(a => body.push(a.ac
+      ? [{ text: a.nome, fontSize: 9 }, { text: `${a.ac.pontos}/${a.ac.max}`, fontSize: 9, alignment: 'center' },
+         { text: escPct(a.ac.nota), fontSize: 9, alignment: 'center', bold: true, color: cor(a.ac.nota) }, { text: 'Auditada', fontSize: 8, alignment: 'center' }]
+      : [{ text: a.nome, fontSize: 9 }, { text: '—', alignment: 'center' }, { text: '—', alignment: 'center' }, { text: 'Sem auditoria no mês', fontSize: 8, alignment: 'center', color: '#e65100' }]));
+    out.push({ table: { widths: ['*', 60, 60, 110], body }, margin: [0, 0, 0, 12] });
+  }
+  return out;
+}
+
+function escBlocoExtraDetalhe(R) {
+  const E = R.extra;
+  if (!E) return [];
+  const th = (t, x = {}) => ({ text: t, bold: true, fontSize: 9, fillColor: '#ede7f6', ...x });
+  const blocos = [];
+  const tabela = (titulo, itens) => {
+    if (!itens.length) return;
+    const corN = n => ({ 3: '#2e7d32', 2: '#f57f17', 1: '#c62828' }[n] || '#555');
+    const body = [[th('Senso'), th('Pergunta'), th('Nota', { alignment: 'center' }), th('Constatações')]];
+    itens.forEach(i => body.push([
+      { text: i.senso || '', fontSize: 8, color: '#555' }, { text: i.pergunta || '', fontSize: 8 },
+      { text: `${i.nota} · ${(ESC_EST[i.nota] || ['—'])[0]}`, fontSize: 8, alignment: 'center', bold: true, color: corN(i.nota) },
+      { stack: i.consts.length ? i.consts.map(c => ({ text: `${c.n}ª: ${c.descricao || '—'}`, fontSize: 8, margin: [0, 1, 0, 0] })) : [{ text: '—', fontSize: 8, color: '#aaa' }] }]));
+    blocos.push({ text: titulo, fontSize: 10, bold: true, color: '#5e35b1', margin: [0, 6, 0, 4] });
+    blocos.push({ table: { headerRows: 1, widths: [55, '*', 62, '*'], body }, margin: [0, 0, 0, 12] });
+  };
+  E.areas.forEach(a => tabela(`Pontos de atenção — ${a.nome}`, a.itens));
+  if (E.lab) tabela('Pontos de atenção — Laboratório P&D', E.lab.itens);
+  return blocos;
+}
+
+function escHtmlExtra(R) {
+  const E = R.extra;
+  if (!E) return '';
+  const L = E.linha;
+  const cor = v => v >= escConfig.meta ? '#2e7d32' : '#c62828';
+  return `<div style="background:#f8f9fa;border-radius:6px;padding:10px 14px;margin-top:14px;font-size:13px;color:#555">
+    <b>Nota final (70/30):</b> <span style="font-weight:bold;color:${cor(L.final)}">${escPct(L.final)}</span><br>
+    Setor (70%): ${escPct(L.notaSetor)} · Áreas comuns (30%): ${L.mediaAC === null ? '—' : escPct(L.mediaAC)}
+    ${L.labInfo ? `<br>${escHtml(L.labInfo)}` : ''}
+    ${E.areas.map(a => `<br>${escHtml(a.nome)}: ${a.ac ? escPct(a.ac.nota) : 'sem auditoria no mês'}`).join('')}</div>`;
 }
 
 function escDocPdf(R) {
@@ -4095,10 +4345,12 @@ function escDocPdf(R) {
           { stack: [{ text: `${cab.pontos} de ${cab.pontosMax} pontos`, fontSize: 9, alignment: 'right' },
                     { text: `${ok ? 'Atingiu' : 'Abaixo d'}a meta (${escConfig.meta}%)`, fontSize: 9, alignment: 'right', color: ok ? '#2e7d32' : '#c62828' }], fillColor: '#f5f5f5', margin: [8, 8, 8, 8] }]] },
         layout: 'noBorders', margin: [0, 0, 0, 14] },
+      ...escBlocoExtra(R),
       { text: 'Resultado por Senso', fontSize: 10, bold: true, color: '#5e35b1', margin: [0, 0, 0, 4] },
       { table: { widths: ['*', 50, 50, 45, 50, 45, 40], body: resumoBody }, margin: [0, 0, 0, 14] },
       { text: 'Detalhamento', fontSize: 10, bold: true, color: '#5e35b1', margin: [0, 0, 0, 4] },
       { table: { widths: [55, '*', 62, '*'], body: detBody }, margin: [0, 0, 0, 12] },
+      ...escBlocoExtraDetalhe(R),
       { text: 'Atenciosamente,', fontSize: 9, color: '#444' },
       { text: 'Equipe de Melhoria Contínua', fontSize: 9, bold: true, color: '#5e35b1' }
     ]
@@ -4109,8 +4361,7 @@ async function escExportarPDF(id) {
   showLoading(true);
   try {
     const R = await escMontarRelatorio(id);
-    pdfMake.createPdf(escDocPdf(R)).download(R.nomeArq);
-    showToast('PDF baixado!');
+    await mostrarPdf(escDocPdf(R), R.nomeArq, `${R.cab.subsetor} — ${R.mesAno}`);
   } catch (e) { showToast('Erro ao gerar PDF: ' + e.message); console.error(e); }
   finally { showLoading(false); }
 }
@@ -4123,6 +4374,7 @@ async function escEnviarEmail(id) {
     const R = await escMontarRelatorio(id);
     const { cab, resumo, dataFmt, mesAno } = R;
     const nota = Number(cab.nota) || 0, ok = nota >= escConfig.meta;
+    await carregarPdfMake();
     const pdfB64 = await new Promise(res => pdfMake.createPdf(escDocPdf(R)).getBase64(res));
     const info = cacheSetores.find(s => s.subsetor === cab.subsetor);
     const html = `<div style="font-family:Arial,sans-serif;max-width:640px">
@@ -4136,6 +4388,7 @@ async function escEnviarEmail(id) {
           <tr style="background:#ede7f6"><th style="padding:6px;text-align:left">Senso</th><th>Conforme</th><th>Parcial</th><th>Não conf.</th><th>%</th></tr>
           ${resumo.map(r => `<tr><td style="padding:6px;border-bottom:1px solid #eee">${escHtml(r.s)}</td><td style="text-align:center">${r.c}</td><td style="text-align:center">${r.p}</td><td style="text-align:center">${r.nc}</td><td style="text-align:center;font-weight:bold">${escPct(r.pct)}</td></tr>`).join('')}
         </table>
+        ${escHtmlExtra(R)}
         <p style="font-size:13px;color:#555">O detalhamento com as constatações e fotos está no PDF anexo.</p>
         <p style="font-size:12px;color:#999">Destinatário do setor (não enviado na fase de teste): ${escHtml(info?.notificar || '—')}</p>
         <div style="font-size:13px">Atenciosamente,<br><b style="color:#5e35b1">Equipe de Melhoria Contínua</b></div></div></div>`;
@@ -4160,6 +4413,83 @@ function escHtml(t) {
   return String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+
+
+// ===========================================================
+// APAGAR AUDITORIA (somente a administradora)
+// Envia para a lixeira do SharePoint (dá para restaurar). Com o Modo Teste ligado, não apaga nada.
+// ===========================================================
+async function spRecycle(baseUrl, id) {
+  if (MODO_TESTE) { console.log('[MODO TESTE] RECYCLE bloqueado:', baseUrl, id); return; }
+  const token = await getToken();
+  const r = await fetch(`${baseUrl}/items(${id})/recycle()`, {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json;odata=nometadata' }
+  });
+  if (!r.ok) throw new Error('não foi possível apagar o item ' + id + ' (erro ' + r.status + ')');
+}
+
+async function reciclarEmLotes(baseUrl, ids) {
+  for (let i = 0; i < ids.length; i += 5) {
+    await Promise.all(ids.slice(i, i + 5).map(id => spRecycle(baseUrl, id)));
+  }
+}
+
+// Pede para digitar APAGAR (evita apagar sem querer, principalmente no tablet)
+function confirmarApagar(resumo) {
+  if (!isAdmin) { showToast('Só a administradora pode apagar auditorias.'); return false; }
+  const txt = prompt(resumo + '\n\nIsso envia a auditoria para a lixeira do SharePoint.\nPara confirmar, digite APAGAR:');
+  if (txt === null) return false;
+  if (txt.trim().toUpperCase() !== 'APAGAR') { showToast('Confirmação incorreta. Nada foi apagado.'); return false; }
+  return true;
+}
+
+async function apagarAuditoria(id) {
+  if (!isAdmin) { showToast('Só a administradora pode apagar auditorias.'); return; }
+  const aud = cacheAuditorias.find(a => a.ID === id);
+  if (!aud) return;
+  let perguntas;
+  showLoading(true);
+  try {
+    perguntas = await spGet(LISTS.auditoria, `id_formulario_auditoria eq '${id}'`, 'ID');
+  } catch (e) { showToast('Erro: ' + e.message); return; }
+  finally { showLoading(false); }
+  const st = aud.status?.Value || aud.status || 'Criada';
+  const dt = new Date(aud.Created).toLocaleDateString('pt-BR');
+  if (!confirmarApagar(`Apagar a auditoria #${id}?\n${aud.subsetor || '-'} (${aud.setor || '-'}) · ${dt} · ${st}\n${perguntas.length} pergunta(s) serão apagadas junto, e ela deixa de entrar no ranking.\nAs fotos continuam na biblioteca de fotos.`)) return;
+  showLoading(true);
+  try {
+    await reciclarEmLotes(spListUrl(LISTS.auditoria), perguntas.map(p => p.ID));
+    await spRecycle(spListUrl(LISTS.formulario), id);
+    showToast(MODO_TESTE ? 'Modo teste: nada foi apagado.' : 'Auditoria apagada (está na lixeira do SharePoint).');
+    await renderListaAuditorias();
+  } catch (e) {
+    showToast('Erro ao apagar: ' + e.message + '. Tente de novo.'); console.error(e);
+  } finally { showLoading(false); }
+}
+
+async function escApagarAtual() {
+  if (!isAdmin || !escDetalheId) { showToast('Só a administradora pode apagar auditorias.'); return; }
+  const id = escDetalheId;
+  let cab, resp;
+  showLoading(true);
+  try {
+    ({ cab, resp } = await escCarregarAuditoria(id));
+  } catch (e) { showToast('Erro: ' + e.message); return; }
+  finally { showLoading(false); }
+  const dt = escDataAud(cab).toLocaleDateString('pt-BR');
+  if (!confirmarApagar(`Apagar a auditoria por escala #${id}?\n${cab.subsetor || '-'} (${cab.setor || '-'}) · ${dt} · ${escPct(cab.nota)}\n${resp.length} resposta(s) serão apagadas junto.\nAs fotos continuam na biblioteca de fotos.`)) return;
+  showLoading(true);
+  try {
+    await reciclarEmLotes(escUrl(ESC.respostas), resp.map(r => r.ID));
+    await spRecycle(escUrl(ESC.auditorias), id);
+    escDetalheId = null;
+    showToast(MODO_TESTE ? 'Modo teste: nada foi apagado.' : 'Auditoria apagada (está na lixeira do SharePoint).');
+    navigate('escalaRelacao');
+  } catch (e) {
+    showToast('Erro ao apagar: ' + e.message + '. Tente de novo.'); console.error(e);
+  } finally { showLoading(false); }
+}
 
 // ===========================================================
 // UTILITÁRIOS
