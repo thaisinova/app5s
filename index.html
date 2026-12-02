@@ -2543,7 +2543,7 @@ async function anexarFotos(lista, token) {
 
 // Logo da Inova (usado no cabeçalho do PDF e no e-mail)
 const LOGO_INOVA = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDAwMEBAQFBgoGBgUFBgwICQcKDgwPDg4MDQ0PERYTDxAVEQ0NExoTFRcYGRkZDxIbHRsYHRYYGRj/2wBDAQQEBAYFBgsGBgsYEA0QGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBj/wAARCAAsASwDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD7+r5O/bO+KGseHbHRPA3h3VrnT575Xvr6S1lMchhB2RpuXkKzByfXYK+sT0r8u/2hvGP/AAm37RfiTU4pfMtLa4/s+1IOR5cPyZHsWDt/wKvMzWs6dGy3Z9vwDlkcZmXtKivGmr+V9l/n8jhh4q8Thtw8RasD1yLyX/4qvuT9jDU/GOs/DTXtQ8R63qGpaeL5LewF7M0rRlUzLtZsnad6cZxkH3r4EHWv1S+B3g7/AIQX4BeGtAki8u6W0W4ugRz50v7xwfoW2/8AARXm5RGUqzlfRI+38RK1Ghl0aKiuaclbTZLVtfgvmehV8PftefGPxLD8Sx8PvDWu3em2Gn26Pf8A2KYxNPPIN4VmXB2qhT5c4yxz0GPtjUL2203SrnUb2URW1tE000h6KigsxP4A1+SHjPxJdeMPiDrPii8J83UryW6Kn+AMxKr9AMD8K7s3ruFNQi9X+R8p4d5VDFYyeJqxvGmtL/zPb7kn+BD/AMJT4lPXxDqv/gZJ/wDFV2Phnwl8avGOiNrHhjTvFep2CuY/tFvNIULDqASwyR7Zrzgda/Vn4M+Eh4K+A3hfw7JEEngsUkuFI6TSfvJP/HnI/CvKwGGeJm1JtJH33FudxyShCdKnGU5O1muiWr/L7z88fA/xk+JXwx8bx3Ca1qsiW0+y90fUJpGjlCnDxuj52N1GQAQfyr9MfCvibSvGXgvTfFGiT+dYahAs8LdwD1VvRgcqR2IIr4j/AGzfhr/wj/xGtfH+nW+2w1weVdbRwl2i9T6b0APuUc1p/safFr+yvEE3wu1u6xZ6gzXGls54juMZeIegcDcB/eU92rtwdaWGrvD1Hp0/T7z5jiTLqGd5VDOMHBKaV5JduqfnF/hfyPuGviL9rz4yeKLT4lp8P/DGv3ml2NjbJJffYpjE800g3hWZedqoU4z1Y5zxj7alljht3mldUjRSzMxwABySfwr8k/iH4nk8Z/FTxB4pkYkajfSzxg/wxlsIv4IFH4V05vXdOkoRerPG8O8rhisdOvVjeNNde72/BMpL4t8UrJ5i+JNXD9dwvZc/+hV9j/sW+LPHniX/AISe38Qa9qGq6PZJAIPt0rTNFKxfIRmycbV5GcdOlfEHev0l/ZR8Hf8ACKfs3aXczRbLvWnbVJcjna+Fi/Dy1Q/8CNeblSnOve+iPteP6lDD5U4uC5ptJaLTq39yt8z2DW9a03w74bvtd1e5W2sLGB7ieZuiIoyT79Onevzr+Kv7T/xC8fa3cw6Jqt54c0AMVgsrGUxSunZppF+ZmPdQQo6YPU/SX7aHjD+w/gbbeGYJdtxr14sbKDgmCLEj/wDj3lD8a/PyujNsXJT9lB2XU8fw+4foTw7zDEQUpN2jfVJLr63uvkbP/CXeKyf+Rl1gn/r9l/8Aiq7Dw74X+OXizSxqXh3TvGeo2TcLcwvP5b/7rFgG/DNT/s+eALb4jfHvR9C1K38/S4d97fJ2aGMZ2n2Ziin2Y1+oEFvBbWsdtbwxxQxKEjjjUKqKBgAAcAAdqxwGBeIi5yk0j1OK+KaeTVY4ahRjKbV3fZLpt10PzPPwt/aPYYPhzxsR6GWT/wCLqG4+GH7Q9tbPcS+GPG2xBubYZXOPorEmv05wPQUYHoK7/wCyIfzs+RXiLiV/zDw+5/5n5CzeIvFVtcSW9xresRSxsUeN7qVWVhwQQTkH2rS0L4mfEHw1qSX2h+M9bs5lOflu3ZW/3kYlWHsQa+mP23vAujWTaD48sLeK3v7yZ7G9KAD7RhN8bn1YAMpPUgqOwr48rxMRTnh6rhzbH6hk2Lw2c4GOJ9mkpXumk9Vo15n6N/s3/H7/AIW3o1zoniCOC38UadGJJfJG1LyHOPNVf4SCQGXpkgjg4HBftpeLPHnho+GLfQNe1DStHvY5xP8AYZWhaWVSmA7Lg42twM4614T+ylcXsH7VvhpLPdtmW5jnA6GP7PITn2yqn6gV9eftXeDv+Er/AGbtTuoYt93orpqkWBztTKyj6eWzn/gIr2KdWpicFK71X6an5zjMBhMm4moqMV7OdnZ7JyvH8Hr5H55t4t8UtJ5jeJNXL9dxvZc/+hV9Qfsh/GTxTefEp/h/4n1681SxvrV5LD7bMZXhmjG4qrNztZN/GeqjGOc/I/eum+HfieTwX8VfD/ilGIGnX0U8gH8UYbEi/ihYfjXjYbESpVYyvofpGeZRRx+Bq0ORczTtps+n4n63UUyKSOaBJYnV43UMrKcgg8g0+vsz+aQrmfiB410r4efDjVfF2sN/o9jCXWIHDTSHhI192Yge2c9q6avgX9sL4s/8JT4/T4f6Pc7tJ0KQm6ZD8s15jDD3EYJX/eL+1cmNxKw9Jy69D3+Gsllm+OjQ+wtZPyX+eyPHvEXxN+JHj/xm99f+ItXuLy8n2wWdrcSJGhZsLHFGpwBkgAdT3ya/ST4R+Ftb8GfBzRNA8Savdapq0MJe6nuJjKUdyWMasSSVTO0fT8K+T/2OPhF/bfieT4n65a5sNLkMWmI44lucfNJ7iMHA/wBpvVa+ofjb8T7T4UfCW+8QsY31KT/RtNt3/wCWtwwO0kf3VALH2XHUiuDLoOnCWJqvf8j67jPFQxeKpZLl8F7rWyXxbJeiW/47Hz9+1d+0BrOleJD8OPAmszWD26htWvrR9su9hkQI45XAILEc5IGRgg/PXhvwt8bPG+lyaz4bsfFmrWgco11DNKUZh1AYsNxHfGawvCXhvxD8UvitZ6HayyXOq6xdlprqXLEZJeWZ/YDcxr9T/CfhfSfBvgjTPC2iweVYafAsEQPU46s3qzElie5JrnoUp4+pKpNtRPXzPH4bhLCUcHhqcZ1Xq2197fXV6LyXkflDd674usL+exvdY1q3uYJGilhluZVeN1OGVgTkEEEEVp+Gfih4/wDCXiG31jRPFeqxTwuH8uS5eSKXH8LoThlPQg16D+1j4T/4Rn9pbVbmKIpbazFHqcXHG5xtk/HzEY/8Crw+vMqqdGo431TPucDLD5jg4VnBOM4p2suq1X6H68eDfEtp4x+H+jeKbLAg1KzjulUHOwsoJU+4OR+FblfNP7FnjH+2vgte+FJ5d1xoV4RGpPSCbLr/AOPiUflX0tX12Gq+1pRn3P51zrAPL8dVwvSLdvTdfhY434r+L18CfBjxH4q3hJrOyc25J6zN8kQ/77Za/J92Z5GZ2LMTksTkk+tfcX7cPjH7F4H0DwTby4l1G5a+uFU8+VEMKD7F3z/2zr4brwM3q89ZQXT9T9e8Osv9hl8sTJa1H+C0X43O/wDgl4P/AOE6+PXhrw9JF5ltJdrPdDHHkxfvHB+oXb/wIV+qo6V8VfsNeDvO1nxJ47uIsrBGml2rEZG5sSS49wFjH/AjX2rXo5RS5KPM+p8X4h5h9ZzL2EXpTVvm9X+i+R4h+1d4x/4RT9m7VLaGXZd6066XFg87Xy0v4eWrj/gQr82u9fUn7bfjH+1PilpHg23lzDo9p586g9Jp8HB+kaof+BmvluvJzSt7Su0tlofoXAmX/VMqhOS96o+b5PRfgk/mdz8G/Cn/AAm3x28L+HGj8yCe+SS4XGcwx/vJP/HUI/Gv1aHAr4Y/Ye8J/bviJr/jCeLMem2a2cLEcebM2SR7hIyP+B19AftOaP44v/ghc6n4F1/VNNu9Kf7ZcwafM0T3VuFIcblIPyj58Z5CnqcV6WWx9jhpVbXv+h8XxtVWY51SwHOoqKSu9k5a/wCSPR/G3grw78QvBd14X8T2X2mwucE7W2vG45V0b+Fgeh+oOQSK8H0j9izwPo/iuz1i38X+JcWlwlzFGrQowZGDL84TI5A5ABr5l+Fn7Qfj7wP8QtPvtX8Vaxq2iNMqX9lfXT3KtCThmQOTtcD5gRjJGDwTX6W2t1b3tjDeWkyTW8yLLFKhyrqwyGB7ggg1vQnQx3vuOqPKzTC5twtbD0637upd6bX66PZ7Hmn7RHiv/hD/ANm7xPqEUuy5ubb+z7fB53zny8j3Cszf8Br8vD1r7Q/bn8WbLDwv4Ihl5keTVLhM9lHlRfqZfyr4vryc2q89fl7H6D4e4H6vlftmtajb+S0X5N/M3PBnhu58YfEHRfC9nnzdSvIrUMP4AzAM30Ayfwr9b7CytdM0m206yiEVtbRLDFGOiooCqPwAFfBX7Fng7+2vjVe+Kp4t1voVmTGxHSebKL/44JT+VffF3cx2dhNdy58uGNpGx6KMn+Vehk9LlpOo+v6Hx/iPj/b46GEjtBfjL/gW+8/Pb9sbxh/wkP7QTaHBLutdBtEtMA5HnP8AvJD9fmRT/uV89VqeJdcu/E3jHVPEV+xNzqN3Ldyc5wzuWx+GcfhWWOteDiKvtakp92frWUYFYDBUsMvspL59fvZ9sfsNeD/I0HxJ45uIsNcypplsxH8CASSY9izRj/gFfXleYfs76RY6N+zJ4Pt7HaVnsFvJGH8UkpMj5+hYj8K9Pr6zBUvZ0Ix8vzP574mxrxuaV6r/AJml6R0X5BRRTZHSOJpJGCooyzE4AHc11HhHwt+2/wCMP7Q+JGieDLeXMWlWhup1H/PaY8A+4RFP/A6+Vq674oeLX8c/GHxF4qLlo769keDPaEHbEPwRVrke9fF4qr7WtKZ/TWQYD+z8uo4drVLX1er/ABZ9Z/sO+D/tnjPxB43uIsx2Fsthbsw48yU7nI9wiAf8Dr7Y1CxttT0m5069iEttcxPBNGejIylWH5E15L+y94P/AOEQ/Zr0MTReXd6qG1WfIwT5uNn/AJDEdex19RgKPs6EYvrr95+E8V5i8bm1WrF6RfKv+3dPzuz8h/GXhu68IfEDWfC94D52m3ktqWP8YViA30IwfxrDHWvpX9tLwd/Ynxss/FUEW2316zDOwGAZ4cI//jhiP5181V8tiaXsqsodj96yXHrMMDSxP8yV/XZ/jc/UT9njxZ/wmH7N/hjUZZd9zb232C4z13wHy8n3Kqrf8Cr1Cvjz9hjxZv07xR4ImlOY3j1S3Qnsw8qX9Vi/OvsGSRIomlkdURQWZmOAAOpJ9K+rwVX2tCMv60P5/wCJ8B9SzStRS0vdektV+djy39oD4qRfCr4QXep20qDWr7NnpkZ5PmsOZMeiDLemdo71+dPgTwdrfxM+J2neGNNZ5LzUZ/3txJlvKT70kznuAMsfU8dTXYftD/FV/ir8YLm9s5mbQtO3WemJ2aMH5pcersM/7oUdq+qf2RvhF/whnw8PjjWrXZrevRq0KuuGt7Tqi+xc4c+2wdjXj1G8fieVfDH+vxP0XBxjwnkjr1F+/qdPN7L0itX53XY928LeG9H8E+BtO8NaNCtvp2m24hjDEDgcl2PqTlifUk1+dP7R/wAWm+KfxalbTrgv4f0rdaacoPyyDPzz/wDAyBj/AGVX3r6d/a7+Lv8Awh/w/XwJot1s1rXYiLhkbDW9n0Y+xkOUHsH9q+T/AIC/C2b4rfGCz0eeN/7HtcXepyrxiFT9wHsznCj2JPatMyrOpKOFpf15HJwXl8cLQq59j30dm9/OXq3ovn3PqT9jr4Tf8I14Gk+Ius223VNbj2WSuOYbTOQ3sZCA3+6qepr6gqO3ghtbWO2tokihiUIkaDCooGAAOwAqSvYw9GNGmqceh+c5vmdTM8XPFVd5Pbsui+SPk79uPwn9r8DeHfGUEWXsLp7Gdh18uZdyk+waPH/A6+HK/VX42eE/+E1+AXijw+kfmXElk81uuOTNF+9jA+rIB+NflUetfPZvS5a3P3R+w+HWO9vlroN60218nqvxue+fsh+Mf+EZ/aJtdKnl2Wmu272DgnjzB+8iP13KVH+/X6Mdq/HnRdVvNC8R2Gt6e/l3djcR3ULejowZf1Ar9cfDeu2fibwfpfiKwbNrqNpFdxc5wrqGA+ozj8K7cmrXhKm+h8x4lZf7PFUsZFaTVn6r/NP8D85P2ovF58XftK655cu+00krpUHOceVnzP8AyI0n6V43X2B8efgN4J0/x5d65Yz6tby6pI95PCsyGNZHYltoKEgEknGT14rL+C/wA8CeJPHULa2+qXcFsfP+yvKgjmKnO18ICVPcAjNeXWoTqV2m9Wz7zLc1w2EyqnUhF8sYLtfRep9Kfs5+Dj4K/Zy8O6fNF5d5eQ/2jdAjB8yb5wCPUJsX/gNeozSxwW7zTOEjRSzMegAGSfypyqFUKoAA4AHamTwRXNrJbzxiSKRSjo3RgRgg/hX1dOCpwUF0PwHGYqWLxE8RU3k2382fkr8RPFU3jf4qa/4smLf8TG9knjDdVjziNfwQKPwrmepxX1l8Vf2bfAHhXXnGjXmuRQyfOIXuI3WPP8Kkx7sD3JPvWf8ACj9nnwL4u8WR2+tXetSQJl2ijnjQSY/hJEecH2IPvXyEsPOVRxb1bP6KoZxhaWDjUpxahGKstL2S9T339kjwn/wjX7Nmn3ssWy51qeTUnyOdpOyP8NiK3/Aq90ZVdCrAEEYIIzmoLCxs9M0q203T7eO2tLaJYYYYxhY0UAKoHoAAKsV9bRpqlTjBdD+ecyxssbi6mKl9pt/5L5I/NH9pL4St8Lfi3K2m25Tw/qxa704gfLFz+8g/4ASMf7LL71678A/2qfC/hP4U23hDx+2pJPpmYrO7gg89ZIOqo2DkFOVHGNoX0r6l+Ifw68LfE3wc/h3xXZNPbbxLFLE2yW3kAIDxt2OCR3BBwQa+C/EXwZ8L6R4huLC2v9XaONyoMkkRPB74jFeHXpzwVZ1KT0fQ/VcpxuG4ly2OEzCLcqdveVumzv3tvp5nK/Hf4j23xS+Neo+J9OW4TTBHHa2SXC7XESL1IycZYu2P9qvNepr1/wD4VX4f/wCf3U/++4//AIiu5+FvwB8E+LPHFvYaxd6y9sDuaOOeNN4AztJCZwfYg+9ebKnOtO7erPtKWKw2XYVU4RfJBW6Xsl6n0B+yF4O/4Rn9ne21aeLZd69cPfsSOREP3cQ+m1Sw/wB+veJ4Y7i2kglXdHIpRlPcEYIqOwsbPTNKttO0+3jtrS2iWGGGMYWNFACqB6AACrFfXUaSpU1BdD+d8zx0sdi6mKlvJt+nZfJaH5M/E3wHqnw2+J2qeFNThdfs0pNtKw4uICT5cinuCuPoQR1FcjX6v/ET4U+CPiloyaf4u0kXDw5+z3kLeXcW5PXY47HupyD3FfDXiz4J+FdC8WXemWeoaw8MTlVMssRb8SIxXzONwDoT0ejP3DhniuGZ4dKpFqcdHtZ+a16nQfs//tSx/DjwxH4L8Z6fd32iwOzWd3Z4aa1DHJjKMQHTJJGDkZI5GMe8/wDDZHwY/wCfrXP/AAXN/wDFV8l/8Kr8P/8AP7qf/fcf/wARU0Hwm8Oyswa91QYHaSP/AOIrSjjsRTioJppHLmPC2UY6vLETjKMpauzSTffqfV//AA2R8GP+frXP/Bc3/wAVXlvxm/bB0zXvBV74W+HFhfxPfxNBcareoIjHGwwwiQEncQSNxxjJwM4I8p/4VB4a/wCf7Vf+/kf/AMbo/wCFQeGv+f7Vf+/kf/xunUx+JnFxulcxwfCWTYatGsoyk1rZtW/Q8Trr/hj4C1T4k/E/S/CmmQuwuZQ1zKo4t4AR5kjHsAucepIHU16t4W+BXhHW/FVppt3qOtLDM4VjFLEGx7Exmvtv4d/CvwR8LtGk0/whpC2zS4Nxdyt5k9wR03ueSB2AwB2FZYLAOtPV6I7+JeLIZZh7UoNzlotrLzevTsddaWsFlYw2drEsUEKLHHGvRVUYAH0AFTUUV9WfgTbbuzwL9r7wd/wkv7O9xq0EW+70G4S/UgfN5R/dyj6bWDH/AHK/Ojoa/YzULGz1PSrnTdQt47m0uYmhmhkGVkRgQykehBIr4L+KXwB8E+E/HFxYaPd6ylsTuWOSeN9gIztBMecD3JPvXgZvhryVVdT9b8PM7UaE8DUTfK7r0e6+/X5nmPwH+I9r8LfjXp/ifUluH0wxyWt6luu5zE69QMjOHCNj2r3347ftX+GvEvwuuvCnw7fUjdamPIu7yeDyBFAfvquTksw+XpgKW74rxf8A4VX4f/5/dT/77j/+IrV8O/Bnwvq/iG3sLm/1dY5HCkxyRA8ntmM1w0q9anTdKL0Z9Tj8ry7F4yGYV4tzhbtZ21V11sUP2bvhK3xS+LUR1K3L+HtJK3Wokj5Zef3cH/AyDn/ZVvav0U8V+JtH8EeBtR8TazMLfT9OtzNJtwCQOFRR/eY4UD1IrO+Hnw68LfDLwcnhzwpZNBbbzLLLK2+W4kIGXkbucADsAAAAK5P9onwfp/jL4Kz2Oo3t/bxW1zHdAWkip5jDKhXypBX5s49QD2r2sPQ+qYdyWstz8wzjNFxDnFOnO8aSfKl1tfV9rv8Ay7H51ePPGWsfEb4kal4r1cs13fzblhUlhEnRIl9lUAD169TX6Hfs5fChfhZ8ILeC/gCa9qm281JiPmRiPkhz6Ipx/vFz3rx79nf4DeBJ/Ew8V6guoX91pkiy20FzKhhEgPyuVVASVIBGTjPavsCsMrwzu683dv8Apnrcd53HkhlWGjywik352+FLyX527BRRRXtH5mIRlTmvyi+L3hQ+CPjj4m8NLGY4ba+ka3XGP3L/ALyP/wAcda/V6vBP2hfgj4I8b2DeMtRS+tNYto1gM9lKqCZBnaJFZWBxk4IwccZwBjzM0w/taXMt0fccB5usBjnTmm41FbTutU/z+8/Oavuj9mT41+GtK+AFpoHinUvIudMu5raHcMloTiRT+BkZf+A14XpPwZ8L3+rC1mv9XVC+3KSRA/8AouvrfwL+zb8J9B8GwWz6HNqskp897nUZy8hJAGPk2gAY6AV5eW06qqNwa2PuuNcbgauCjTxUZW5k1a17692f/9k=';
-// Mesma régua do dashboard: Bom ≥ 18 · Regular 14 a 17 · Ruim ≤ 13 (compara a nota arredondada, como no ranking)
+// Mesma régua do dashboard: meta 18 · verde ≥ 18 · amarelo ≥ 14 · vermelho abaixo (compara a nota exata, com 2 casas)
 const META_PONTOS = 18;
 const f1 = v => (Math.round((Number(v) || 0) * 10) / 10).toFixed(1).replace('.', ',');
 
@@ -2630,7 +2630,7 @@ async function montarRelatorio(id) {
   const completo = tipo === 'setor' && areas.length > 0 && faltam.length === 0 && totAC > 0 && !labFalta;
   const total = ptsSensos + ptsAC;
   const pts = { confS, totS, semS, ptsSensos, confAC, totAC, ncAC, semAC, ptsAC, faltam, labFalta, completo,
-                total, totalArred: Math.round(total) };
+                total, nota: Math.round(total * 100) / 100 };   // 2 casas, como o dashboard guarda; aparece com 1
 
   // Para áreas comuns / laboratório: quais setores recebem esta pontuação
   const vinculados = tipo === 'comum'
@@ -2653,8 +2653,8 @@ function linhasContaRelatorio(R) {
     out.push(`Sensos: ${p.confS} × 14 ÷ ${p.totS} = ${f1(p.ptsSensos)} pontos`);
     if (p.totAC > 0) out.push(`Áreas comuns: ${p.confAC} × 6 ÷ ${p.totAC} = ${f1(p.ptsAC)} pontos`);
     else out.push('Áreas comuns: ainda sem auditoria neste mês');
-    if (p.completo) out.push(`Total: ${f1(p.ptsSensos)} + ${f1(p.ptsAC)} = ${f1(p.total)} ≈ ${p.totalArred} pontos`);
-    else out.push(`Total parcial: ${f1(p.ptsSensos)} + ${f1(p.ptsAC)} = ${f1(p.total)} ≈ ${p.totalArred} pontos (faltam áreas comuns)`);
+    if (p.completo) out.push(`Total: ${f1(p.ptsSensos)} + ${f1(p.ptsAC)} = ${f1(p.nota)} pontos`);
+    else out.push(`Total parcial: ${f1(p.ptsSensos)} + ${f1(p.ptsAC)} = ${f1(p.nota)} pontos (faltam áreas comuns)`);
   }
   return out;
 }
@@ -2691,14 +2691,14 @@ function gerarDocPdf(R) {
   let esq, dir;
   if (R.tipo === 'setor') {
     const parcial = !pts.completo;
-    const ok = pts.totalArred >= META_PONTOS;
-    const corTotal = parcial ? '#555555' : corNota(pts.totalArred);
+    const ok = pts.nota >= META_PONTOS;                      // compara a nota exata, como o dashboard
+    const corTotal = parcial ? '#555555' : corNota(pts.nota);
     const motivos = [];
     if (!R.areas.length) motivos.push('Este subsetor não tem áreas comuns vinculadas no cadastro.');
     if (pts.faltam.length) motivos.push(`Falta a auditoria de: ${pts.faltam.join(', ')}.`);
     if (pts.labFalta) motivos.push('Falta a auditoria do Laboratório P&D, cujas perguntas somam com as da área.');
     esq = [{ text: parcial ? 'PONTUAÇÃO TOTAL (PARCIAL)' : 'PONTUAÇÃO TOTAL', fontSize: 8, bold: true, color: GRAY },
-           { text: [{ text: String(pts.totalArred), fontSize: 36, bold: true, color: corTotal }, { text: '  de 20 pontos', fontSize: 12, color: GRAY }] }];
+           { text: [{ text: f1(pts.nota), fontSize: 36, bold: true, color: corTotal }, { text: '  de 20 pontos', fontSize: 12, color: GRAY }] }];
     dir = [{ text: `Sensos da área: ${f1(pts.ptsSensos)} de 14 pontos`, fontSize: 10 },
            { text: pts.totAC > 0 ? `Áreas comuns: ${f1(pts.ptsAC)} de 6 pontos` : 'Áreas comuns: pendente (até 6 pontos)', fontSize: 10, margin: [0, 2, 0, 0] },
            parcial
@@ -2796,7 +2796,7 @@ function gerarDocPdf(R) {
     pilha.push({ text: 'A pontuação máxima é de 20 pontos: até 14 pontos (70%) vêm dos 5 Sensos da área e até 6 pontos (30%) vêm das Áreas Comuns vinculadas.', fontSize: 8.5 });
     pilha.push(fm('Pontos dos Sensos = ', 'Conformes dos Sensos × 14 ÷ Total de perguntas dos Sensos'));
     pilha.push(fm('Pontos das Áreas Comuns = ', 'Conformes das Áreas Comuns × 6 ÷ Total de perguntas das Áreas Comuns'));
-    pilha.push(fm('Pontuação final = ', 'Pontos dos Sensos + Pontos das Áreas Comuns (arredondada para o número inteiro mais próximo)'));
+    pilha.push(fm('Pontuação final = ', 'Pontos dos Sensos + Pontos das Áreas Comuns (com 1 casa decimal)'));
     if (R.usaLab) pilha.push({ text: 'Nos subsetores de P&D com laboratório, as perguntas e as conformidades do Laboratório são somadas às da área antes da conta dos Sensos.', fontSize: 8, color: GRAY, margin: [0, 4, 0, 0] });
     pilha.push({ text: 'Com os números desta auditoria:', bold: true, fontSize: 8.5, margin: [0, 6, 0, 0] });
     linhasContaRelatorio(R).forEach(l => pilha.push({ text: l, fontSize: 8.5, margin: [8, 2, 0, 0] }));
@@ -3343,7 +3343,7 @@ async function calcularAreasComuns() {
   }
 }
 
-async function carregarResultados() {
+async function carregarResultadosLegado() {
   const mes = parseInt(document.getElementById('resultMes').value);
   const ano = parseInt(document.getElementById('resultAno').value);
   const inicio    = new Date(ano, mes-1, 1).toISOString();
@@ -3479,6 +3479,184 @@ async function carregarResultados() {
     if (normais.length)     html += renderTabela(normais, 'Setores', false);
     if (gestao.length)      html += renderTabela(gestao, 'Gestão', false);
     if (areasComuns.length) html += renderTabela(areasComuns, 'Áreas Comuns', true);
+    container.innerHTML = html;
+  } catch (e) {
+    showToast('Erro: ' + e.message);
+  } finally {
+    showLoading(false);
+  }
+}
+
+// ===========================================================
+// RANKING — Resultado de Auditorias (mesmas regras do dashboard)
+// Pontuação = Sensos (até 14) + Áreas Comuns (até 6) = até 20, com 1 casa decimal.
+//   Sensos        = conformes dos 5 sensos × 14 ÷ 20      (P&D com laboratório: soma as conformes do laboratório)
+//   Áreas Comuns  = 6 − (não conformes × 6 ÷ perguntas das áreas vinculadas auditadas no mês)
+//   Sem área comum auditada no mês: só os Sensos entram na nota (igual ao dashboard).
+// Regras por mês (iguais às do dashboard): até jul/2026 regra antiga (tela antiga) · ago: 1 ponto por NC ·
+//   set e out: desconto arredondado · nov em diante: sem arredondar. Casa decimal a partir de setembro.
+// ===========================================================
+const RES_GESTAO = ['Direção', 'Gestão P&D', 'Gestão Industrial'];
+const RES_LAB = 'P&D - Áreas Comuns e Laboratório';
+const RES_MESES_LOOKBACK = 6;          // meses anteriores usados no desempate (igual ao dashboard)
+const RES_NOMES_MES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+
+const resN = v => parseInt(v) || 0;
+const resStatus = f => (f.status && f.status.Value) || f.status || '';
+const resOrd = (ano, mi) => (ano - 2026) * 12 + mi;   // 0 = jan/2026 · 7 = ago · 8 = set · 10 = nov
+
+function resPontosAC(ord, totalNC, totalPerg) {
+  if (ord <= 7) return Math.max(0, 6 - totalNC);                          // agosto: cada NC tira 1 ponto dos 6
+  let nc = totalPerg > 0 ? totalNC * 6 / totalPerg : 0;
+  if (ord < 10) nc = Math.round(nc);                                      // set/out: desconto arredondado
+  return Math.max(0, 6 - nc);                                             // nov em diante: sem arredondar
+}
+
+// Só conta auditoria que já tem resultado salvo (contagens gravadas); as "Criada" sem respostas ficam de fora
+function resTemResultado(f) {
+  if (f.setor === 'Área Comum') return resN(f.conforme_cafe) + resN(f.nao_conforme_cafe) > 0;
+  let t = 0;
+  for (let k = 1; k <= 5; k++) t += resN(f['conforme_' + k + 's']) + resN(f['nao_conforme_' + k + 's']);
+  return t > 0;
+}
+
+// Calcula todos os subsetores de UM mês. forms = auditorias criadas naquele mês.
+function resCalcularMes(forms, ano, mi, setores) {
+  const ord = resOrd(ano, mi);
+  const escolhido = {};              // subsetor -> { f, conc }  (a mais recente, preferindo Concluída)
+  const vistos = new Set();
+  forms.forEach(f => {
+    vistos.add(f.subsetor);
+    if (!resTemResultado(f)) return;
+    const conc = resStatus(f) === 'Concluída';
+    const a = escolhido[f.subsetor];
+    if (!a || (conc && !a.conc) || (conc === a.conc && Number(f.ID) > Number(a.f.ID))) escolhido[f.subsetor] = { f, conc };
+  });
+  const lab = escolhido[RES_LAB] ? escolhido[RES_LAB].f : null;
+  const out = {}, areas = [];
+  Object.keys(escolhido).forEach(nome => {
+    const f = escolhido[nome].f;
+    if (f.setor === 'Área Comum') { areas.push(f); return; }
+    if (nome === RES_LAB) return;                     // o laboratório não aparece no ranking: só soma nos subsetores P&D
+    const info = setores.find(x => x.subsetor === nome);
+    const ss = [1, 2, 3, 4, 5].map(k => resN(f['conforme_' + k + 's']));
+    if (ord >= 7 && info && info.bonus_lab === 'Sim' && lab) for (let i = 0; i < 5; i++) ss[i] += resN(lab['conforme_' + (i + 1) + 's']);
+    if (ord === 8 && (nome === 'P&D - Documentação' || nome === 'P&D - Software')) for (let i = 0; i < 5; i++) ss[i] += 2;   // setembro
+    const somaConf = ss.reduce((a, b) => a + b, 0);
+    let total, ac = null;
+    if (ord < 7) {
+      total = somaConf - resN(f.nao_conforme_cafe);                        // regra antiga (congelada)
+    } else {
+      let nc = 0, perg = 0, algum = false;
+      String((info && info.areas_comuns) || '').split(';').map(x => x.trim()).filter(Boolean).forEach(area => {
+        const a = escolhido[area];
+        if (!a || a.f.setor !== 'Área Comum') return;
+        const p = resN(a.f.conforme_cafe) + resN(a.f.nao_conforme_cafe);
+        if (p > 0) { nc += p - resN(a.f.conforme_cafe); perg += p; algum = true; }
+      });
+      if (algum) ac = resPontosAC(ord, nc, perg);
+      total = somaConf * 14 / 20 + (ac || 0);
+    }
+    total = Math.round(total * 100) / 100;                                 // como o dashboard guarda a nota
+    out[nome] = { f, setor: f.setor, ss, somaConf, total, ac, acDesc: ac === null ? 0 : Math.round((6 - ac) * 100) / 100 };
+  });
+  return { setores: out, areas, semResultado: [...vistos].filter(n => !escolhido[n]) };
+}
+
+async function carregarResultados() {
+  const mes = parseInt(document.getElementById('resultMes').value);
+  const ano = parseInt(document.getElementById('resultAno').value);
+  const mi = mes - 1;
+  const ord = resOrd(ano, mi);
+  if (ord < 7) return carregarResultadosLegado();      // até julho/2026: tela antiga, sem mudança
+
+  const decimal = ord >= 8;
+  const fmt = v => decimal ? (Math.round(v * 10) / 10).toFixed(1).replace('.', ',') : String(Math.round(v));
+  const container = document.getElementById('resultadoConteudo');
+  showLoading(true);
+  try {
+    if (!cacheSetores.length || !cadastroSetorCompleto) await carregarCacheSetores();
+    const ini = new Date(ano, mi - RES_MESES_LOOKBACK, 1);
+    const fim = new Date(ano, mi + 1, 1);
+    let campos = 'ID,setor,subsetor,status,Created,conforme_cafe,nao_conforme_cafe,conforme_cafe1s,conforme_cafe2s,conforme_cafe3s';
+    for (let k = 1; k <= 5; k++) campos += `,conforme_${k}s,nao_conforme_${k}s`;
+    const todos = await spGet(LISTS.formulario,
+      `Created ge datetime'${ini.toISOString()}' and Created lt datetime'${fim.toISOString()}'`, campos);
+
+    const porMes = {};
+    todos.forEach(f => { const d = new Date(f.Created); const k = d.getFullYear() + '-' + d.getMonth(); (porMes[k] = porMes[k] || []).push(f); });
+    const doMes = (a, m) => { const d = new Date(a, m, 1); return { ano: d.getFullYear(), mi: d.getMonth(), forms: porMes[d.getFullYear() + '-' + d.getMonth()] || [] }; };
+
+    const atual = doMes(ano, mi);
+    if (!atual.forms.length) {
+      container.innerHTML = '<div class="empty"><div class="empty-icon">📊</div>Nenhuma auditoria no período.</div>';
+      return;
+    }
+    const R = resCalcularMes(atual.forms, ano, mi, cacheSetores);
+    const hist = [];
+    for (let k = 1; k <= RES_MESES_LOOKBACK; k++) { const m = doMes(ano, mi - k); hist.push(resCalcularMes(m.forms, m.ano, m.mi, cacheSetores).setores); }
+
+    // Desempate (igual ao dashboard): nota arredondada > nota exata > conformes > notas arredondadas dos meses anteriores
+    const vetor = nome => [Math.round(R.setores[nome].total), R.setores[nome].total, R.setores[nome].somaConf,
+      ...hist.map(h => h[nome] ? Math.round(h[nome].total) : 0)];
+    const comparar = (a, b) => {
+      const va = vetor(a), vb = vetor(b);
+      for (let i = 0; i < va.length; i++) if (va[i] !== vb[i]) return vb[i] - va[i];
+      return 0;
+    };
+    const nomes = Object.keys(R.setores);
+    const normais = nomes.filter(n => !RES_GESTAO.includes(n)).sort(comparar);
+    const gestao = nomes.filter(n => RES_GESTAO.includes(n)).sort(comparar);
+    const areasComuns = R.areas.slice().sort((a, b) =>
+      (resN(b.conforme_cafe1s) + resN(b.conforme_cafe2s) + resN(b.conforme_cafe3s)) - (resN(a.conforme_cafe1s) + resN(a.conforme_cafe2s) + resN(a.conforme_cafe3s)));
+    const medalhas = ['🥇', '🥈', '🥉'];
+    const corPts = v => v >= 18 ? 'var(--green)' : v >= 14 ? '#D9A441' : 'var(--red)';
+    const cel = t => `<span style="text-align:center">${t}</span>`;
+
+    function renderTabela(lista, titulo, isComum) {
+      const cols = isComum ? '32px 1fr repeat(3,36px) 55px' : '32px 1fr repeat(5,36px) 50px 55px';
+      let html = `<div class="section-title" style="margin-top:16px">${titulo}</div>`;
+      html += `<div style="font-size:11px;color:#888;margin-bottom:4px;display:grid;grid-template-columns:${cols};gap:2px;padding:0 4px">
+        <span></span><span></span>
+        ${isComum ? cel('2ºS') + cel('4ºS') + cel('5ºS') : cel('1ºS') + cel('2ºS') + cel('3ºS') + cel('4ºS') + cel('5ºS') + '<span style="text-align:center;color:var(--red)">AC</span>'}
+        ${cel('Pts')}
+      </div>`;
+      lista.forEach((item, i) => {
+        const pos = medalhas[i] || `${i + 1}º`;
+        let nome, setor, meio, pts, cor;
+        if (isComum) {
+          nome = item.subsetor; setor = item.setor;
+          const c1 = resN(item.conforme_cafe1s), c2 = resN(item.conforme_cafe2s), c3 = resN(item.conforme_cafe3s);
+          meio = cel(c1) + cel(c2) + cel(c3);
+          pts = String(c1 + c2 + c3); cor = (c1 + c2 + c3) > 0 ? 'var(--green)' : '#888';
+        } else {
+          const r = R.setores[item];
+          nome = item; setor = r.setor;
+          meio = r.ss.map(v => cel(v)).join('') +
+            `<span style="text-align:center;font-weight:600;color:${r.acDesc > 0 ? 'var(--red)' : '#ccc'}">${r.acDesc > 0 ? '-' + fmt(r.acDesc) : '—'}</span>`;
+          pts = fmt(r.total); cor = corPts(r.total);
+        }
+        html += `<div style="display:grid;grid-template-columns:${cols};gap:2px;align-items:center;padding:6px 4px;border-bottom:1px solid #f0f0f0">
+          <span style="font-size:16px;text-align:center">${pos}</span>
+          <div><div style="font-weight:600;font-size:13px">${escapeHtml(nome || '—')}</div><div style="font-size:11px;color:#888">${escapeHtml(setor || '')}</div></div>
+          ${meio}
+          <span style="text-align:center;font-weight:700;font-size:15px;color:${cor}">${pts}</span>
+        </div>`;
+      });
+      return html;
+    }
+
+    let html = `<div class="section-title">Ranking – ${RES_NOMES_MES[mi]} / ${ano}</div>`;
+    if (normais.length) html += renderTabela(normais, 'Setores', false);
+    if (gestao.length) html += renderTabela(gestao, 'Gestão', false);
+    if (areasComuns.length) html += renderTabela(areasComuns, 'Áreas Comuns', true);
+    if (R.semResultado.length) {
+      html += `<div style="font-size:12px;color:#888;margin-top:12px">Sem resultado neste mês (auditoria ainda não concluída): ${escapeHtml(R.semResultado.sort().join(', '))}.</div>`;
+    }
+    html += `<div style="font-size:11px;color:#888;margin-top:10px;line-height:1.5">
+      <b>Como a nota é calculada:</b> Sensos (conformes × 14 ÷ 20) + Áreas Comuns (6 − não conformes × 6 ÷ perguntas das áreas vinculadas), até 20 pontos — a mesma regra do dashboard.
+      A coluna AC mostra o que as áreas comuns descontaram dos 6 pontos. Sem área comum auditada no mês, só os Sensos entram na nota.
+      Empate: nota arredondada, nota exata, total de conformes e notas dos meses anteriores.</div>`;
     container.innerHTML = html;
   } catch (e) {
     showToast('Erro: ' + e.message);
