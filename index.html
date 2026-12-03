@@ -457,9 +457,9 @@
   <!-- ===== REALIZAR AUDITORIA ===== -->
   <div id="screen-realizarAuditoria" class="screen">
     <div class="header">
-      <button class="icon-btn" onclick="navigate('relacaoAuditorias')">🔙</button>
+      <button class="icon-btn" onclick="sairDaAuditoria('relacaoAuditorias')">🔙</button>
       <div class="header-name" style="font-weight:bold" id="realizarTitulo">Realizar Auditoria</div>
-      <button class="icon-btn" onclick="navigate('home')">🏠</button>
+      <button class="icon-btn" onclick="sairDaAuditoria('home')">🏠</button>
     </div>
     <div class="divider"></div>
     <div class="card" id="cardDetalhesAuditoria">
@@ -470,7 +470,7 @@
         </div>
         <div class="field">
           <label>Status</label>
-          <select id="raStatus">
+          <select id="raStatus" disabled title="O status muda sozinho: Concluída ao salvar com tudo respondido, ou Em andamento se você guardar para continuar depois.">
             <option value="Criada">Criada</option>
             <option value="Em andamento">Em andamento</option>
             <option value="Concluída">Concluída</option>
@@ -488,6 +488,7 @@
         </div>
       </div>
     </div>
+    <div id="raAviso" role="status" style="display:none;background:#fff3e0;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px;color:#e65100;line-height:1.4"></div>
     <div class="tabs" id="sensoTabs"></div>
     <div id="perguntasList"></div>
     <div style="display:flex;gap:8px;margin-top:12px">
@@ -621,7 +622,7 @@
   <!-- ===== EDITAR AUDITORIA ===== -->
   <div id="screen-editarAuditoria" class="screen">
     <div class="header">
-      <button class="icon-btn" onclick="navigate('relacaoAuditorias')">🔙</button>
+      <button class="icon-btn" onclick="sairDaEdicao()">🔙</button>
       <div class="header-name" style="font-weight:bold">Editar Auditoria</div>
       <button class="icon-btn" onclick="navigate('home')">🏠</button>
     </div>
@@ -1153,6 +1154,7 @@ async function getToken() {
     _spTokExp = resp.expiresOn ? new Date(resp.expiresOn).getTime() : Date.now() + 30 * 60000;
     return _spTok;
   } catch {
+    _saindoPorLogin = true;
     try { sessionStorage.setItem('app5s_motivo', 'a sessão Microsoft precisou ser renovada'); } catch (e) {}
     await msalInstance.acquireTokenRedirect({ scopes: SP_SCOPES, account: currentUser });
     return await new Promise(() => {});   // a página está saindo para renovar o login; não segue com token vazio
@@ -1167,6 +1169,7 @@ async function getGraphToken() {
     _grTokExp = resp.expiresOn ? new Date(resp.expiresOn).getTime() : Date.now() + 30 * 60000;
     return _grTok;
   } catch {
+    _saindoPorLogin = true;
     try { sessionStorage.setItem('app5s_motivo', 'a sessão Microsoft precisou ser renovada'); } catch (e) {}
     await msalInstance.acquireTokenRedirect({ scopes: GRAPH_SCOPES, account: currentUser });
     return await new Promise(() => {});
@@ -1382,6 +1385,63 @@ async function carregarCachePerguntas() {
 // ===========================================================
 // NAVEGAÇÃO
 // ===========================================================
+// ===========================================================
+// SAIR DA AUDITORIA SÓ DEPOIS DE DECIDIR
+// Os botões 🔙 e 🏠 da tela de realizar auditoria passam por aqui.
+//   Criada                                   -> não sai: conclui (tudo respondido) ou digita EM ANDAMENTO
+//   Concluída e mudou alguma resposta        -> não sai: precisa salvar (as contagens do ranking são recalculadas no Salvar)
+//   Em andamento, ou Concluída sem mudanças  -> sai livre
+// ===========================================================
+let _auditoriaSuja = false;      // respostas mudaram desde o último Salvar
+let _saindoPorLogin = false;     // a página está saindo só para renovar o login da Microsoft
+
+function marcarSuja(v) {
+  _auditoriaSuja = !!v;
+  try {
+    if (v && currentAuditoria && currentAuditoria.ID) sessionStorage.setItem('app5s_suja', String(currentAuditoria.ID));
+    else sessionStorage.removeItem('app5s_suja');
+  } catch (e) { /* sem sessionStorage: segue sem lembrar */ }
+}
+
+function statusAtualAuditoria() {
+  const st = currentAuditoria && (currentAuditoria.status?.Value || currentAuditoria.status);
+  return st || 'Criada';
+}
+
+function precisaDecidirAuditoria() {
+  const ativa = document.querySelector('.screen.active');
+  if (!ativa || ativa.id !== 'screen-realizarAuditoria' || !currentAuditoria) return false;
+  if (!_perguntasCache.length) return false;          // ainda sem perguntas: não há o que decidir
+  const st = statusAtualAuditoria();
+  return st === 'Criada' || (st === 'Concluída' && _auditoriaSuja);
+}
+
+function atualizarAvisoStatus() {
+  const el = document.getElementById('raAviso');
+  const sel = document.getElementById('raStatus');
+  const st = statusAtualAuditoria();
+  if (sel) sel.value = st;
+  if (!el) return;
+  if (st === 'Criada') {
+    el.style.display = '';
+    el.textContent = '⚠️ Esta auditoria ainda não foi concluída. Para sair, responda todas as perguntas e toque em Salvar Auditoria. ' +
+                     'Se não der para terminar agora, o app pede para você digitar EM ANDAMENTO.';
+  } else {
+    el.style.display = 'none';
+  }
+}
+
+async function sairDaAuditoria(destino) {
+  if (!precisaDecidirAuditoria()) { navigate(destino); return; }
+  await salvarAuditoria(destino, true);
+}
+
+// Rede de segurança: fechar ou recarregar a aba com a decisão pendente mostra o aviso do navegador
+window.addEventListener('beforeunload', e => {
+  if (_saindoPorLogin) return;
+  if (precisaDecidirAuditoria()) { e.preventDefault(); e.returnValue = ''; }
+});
+
 // Guarda em que auditoria a pessoa está. Se a página reiniciar sozinha (ex.: a sessão Microsoft
 // precisou ser renovada, ou o tablet recarregou a aba), o app volta para a mesma auditoria.
 function lembrarTela(screen) {
@@ -1598,11 +1658,14 @@ let _perguntasCache = [];
 async function initRealizarAuditoria(aud) {
   _perguntasView = { tabs: 'sensoTabs', list: 'perguntasList', edit: false };
   currentAuditoria = aud;
+  _auditoriaSuja = false;
+  try { _auditoriaSuja = sessionStorage.getItem('app5s_suja') === String(aud.ID); } catch (e) {}
   document.getElementById('raAuditor').textContent = aud.auditor || '-';
   document.getElementById('raSetor').textContent = aud.setor || '-';
   document.getElementById('raSubsetor').textContent = aud.subsetor || '-';
   const statusSel = document.getElementById('raStatus');
   statusSel.value = aud.status?.Value || aud.status || 'Criada';
+  atualizarAvisoStatus();
   await carregarPerguntas(aud.ID);
 }
 
@@ -1798,6 +1861,7 @@ async function limparResposta(pergId) {
       foto4: null,
       foto5: null,
     });
+    marcarSuja(true);
     await recarregarPerguntas();
     showToast('Resposta apagada!');
   } catch (e) {
@@ -1822,6 +1886,7 @@ async function responderRapido(pergId, pontuacao) {
     showToast('Modo Teste ligado: a resposta NÃO foi gravada. Desligue o 🧪 para responder de verdade.');
     return;
   }
+  marcarSuja(true);
   const p = _perguntasCache.find(x => Number(x.ID) === Number(pergId));
   if (!p) {                       // plano B: não achou na memória, usa o jeito antigo
     showLoading(true);
@@ -2241,6 +2306,7 @@ async function salvarPergunta() {
       if (editOrig.has(n)) patch['foto' + n] = null;
     }
     await spPatch(LISTS.auditoria, currentPergunta.id, patch);
+    marcarSuja(true);
     closeModal('modalEditPergunta');
     await recarregarPerguntas();
     showToast('Resposta salva!');
@@ -2250,68 +2316,10 @@ async function salvarPergunta() {
   }
 }
 
-// Devolve um texto com o que falta responder ('' se estiver tudo respondido).
-function textoFaltaResponder(perguntas) {
-  const sem = perguntas.filter(p => !(p.pontuacao?.Value || p.pontuacao));
-  if (!sem.length) return '';
-  const por = {};
-  sem.forEach(p => { const k = (p.identificacao || 'Sem senso').replace('Café - ', ''); por[k] = (por[k] || 0) + 1; });
-  const det = Object.entries(por).map(([k, n]) => `${k}: ${n}`).join(' · ');
-  return `Faltam responder ${sem.length} pergunta(s) (${det}).`;
-}
-
-async function salvarAuditoria() {
-  if (!currentAuditoria) return;
-  showLoading(true);
-  try {
-    await aguardarGravacoes();
-    // Calcular totais
-    const perguntas = await spGet(LISTS.auditoria,
-      `id_formulario_auditoria eq '${currentAuditoria.ID}'`);
-
-    const setor = currentAuditoria.setor;
-    if (!perguntas.length) {
-      showLoading(false);
-      alert('Esta auditoria ainda não tem perguntas. Toque em 🔄 para atualizar.');
-      return;
-    }
-    const semResposta = perguntas.filter(p => !(p.pontuacao?.Value || p.pontuacao)).length;
-
-    // Faltam perguntas: NÃO salva como pronta, em nenhum status.
-    // Só dá para guardar para continuar depois, e só se a pessoa digitar EM ANDAMENTO.
-    if (semResposta > 0) {
-      showLoading(false);
-      const resp = prompt(textoFaltaResponder(perguntas) +
-        '\n\nSe não dá para terminar agora, você pode guardar para continuar depois.' +
-        '\nPara isso, digite EM ANDAMENTO e toque em OK.' +
-        '\nPara responder agora, toque em Cancelar.');
-      if (resp === null) return;
-      const digitou = String(resp).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').toLowerCase();
-      if (digitou !== 'emandamento') {
-        showToast('Nada foi alterado. Responda todas as perguntas, ou digite EM ANDAMENTO para guardar.');
-        return;
-      }
-      showLoading(true);
-      await spPatch(LISTS.formulario, currentAuditoria.ID, { status: 'Em andamento' });
-      document.getElementById('raStatus').value = 'Em andamento';
-      showToast(MODO_TESTE ? 'Modo teste: nada foi gravado.' : 'Guardada como Em andamento. Você pode continuar depois.');
-      navigate('relacaoAuditorias');
-      return;
-    }
-
-    // Banheiro: toda constatação precisa dizer se foi no feminino, no masculino ou em ambos
-    const faltaLocal = textoFaltaLocal(perguntas);
-    if (faltaLocal) {
-      showLoading(false);
-      alert(faltaLocal);
-      return;
-    }
-
-    // Tudo respondido: a auditoria passa a Concluída sozinha (não precisa trocar o status)
-    const novoStatus = 'Concluída';
-    document.getElementById('raStatus').value = novoStatus;
-    const patch = { status: novoStatus };
-
+// Conta, a partir das respostas, os conformes / não conformes que o ranking e o dashboard usam.
+// Área Comum: 3 sensos + total (colunas cafe). Demais setores: 5 sensos.
+function contagensDaAuditoria(setor, perguntas) {
+  const patch = {};
     if (setor === 'Área Comum') {
       const sensos = SENSOS_AC;
       const keys = ['conforme_cafe1s', 'conforme_cafe2s', 'conforme_cafe3s'];
@@ -2335,10 +2343,93 @@ async function salvarAuditoria() {
         patch[keysNC[i]] = String(filtradas.filter(p => (p.pontuacao?.Value||p.pontuacao) === 'Não Conforme').length);
       });
     }
+  return patch;
+}
+
+// Devolve um texto com o que falta responder ('' se estiver tudo respondido).
+function textoFaltaResponder(perguntas) {
+  const sem = perguntas.filter(p => !(p.pontuacao?.Value || p.pontuacao));
+  if (!sem.length) return '';
+  const por = {};
+  sem.forEach(p => { const k = (p.identificacao || 'Sem senso').replace('Café - ', ''); por[k] = (por[k] || 0) + 1; });
+  const det = Object.entries(por).map(([k, n]) => `${k}: ${n}`).join(' · ');
+  return `Faltam responder ${sem.length} pergunta(s) (${det}).`;
+}
+
+async function salvarAuditoria(destino, deSaida) {
+  if (!currentAuditoria) return;
+  showLoading(true);
+  try {
+    await aguardarGravacoes();
+    // Calcular totais
+    const perguntas = await spGet(LISTS.auditoria,
+      `id_formulario_auditoria eq '${currentAuditoria.ID}'`);
+
+    const setor = currentAuditoria.setor;
+    const statusAntes = statusAtualAuditoria();
+    const sair = destino || 'relacaoAuditorias';
+    if (!perguntas.length) {
+      showLoading(false);
+      alert('Esta auditoria ainda não tem perguntas. Toque em 🔄 para atualizar.');
+      return;
+    }
+    const semResposta = perguntas.filter(p => !(p.pontuacao?.Value || p.pontuacao)).length;
+
+    // Faltam perguntas: NÃO salva como pronta, em nenhum status.
+    // Só dá para guardar para continuar depois, e só se a pessoa digitar EM ANDAMENTO.
+    if (semResposta > 0) {
+      showLoading(false);
+      const resp = prompt(textoFaltaResponder(perguntas) +
+        (deSaida
+          ? '\n\nPara sair, responda todas as perguntas e conclua a auditoria.' +
+            '\nSe não dá para terminar agora, digite EM ANDAMENTO e toque em OK para guardar e sair.' +
+            '\nPara continuar respondendo, toque em Cancelar.'
+          : '\n\nSe não dá para terminar agora, você pode guardar para continuar depois.' +
+            '\nPara isso, digite EM ANDAMENTO e toque em OK.' +
+            '\nPara responder agora, toque em Cancelar.'));
+      if (resp === null) return;
+      const digitou = String(resp).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').toLowerCase();
+      if (digitou !== 'emandamento') {
+        showToast('Nada foi alterado. Responda todas as perguntas, ou digite EM ANDAMENTO para guardar.');
+        return;
+      }
+      showLoading(true);
+      await spPatch(LISTS.formulario, currentAuditoria.ID, { status: 'Em andamento' });
+      currentAuditoria.status = 'Em andamento';
+      marcarSuja(false);
+      atualizarAvisoStatus();
+      showToast(MODO_TESTE ? 'Modo teste: nada foi gravado.' : 'Guardada como Em andamento. Você pode continuar depois.');
+      navigate(sair);
+      return;
+    }
+
+    // Banheiro: toda constatação precisa dizer se foi no feminino, no masculino ou em ambos
+    const faltaLocal = textoFaltaLocal(perguntas);
+    if (faltaLocal) {
+      showLoading(false);
+      alert(faltaLocal);
+      return;
+    }
+
+    // Saindo com tudo respondido (e ainda não concluída): pergunta se quer concluir
+    if (deSaida && statusAntes !== 'Concluída') {
+      showLoading(false);
+      if (!confirm('Todas as perguntas foram respondidas.\n\nConcluir a auditoria e sair?\n(O relatório e o envio por e-mail ficam liberados.)')) return;
+      showLoading(true);
+    }
+
+    // Tudo respondido: a auditoria passa a Concluída sozinha (não precisa trocar o status)
+    const novoStatus = 'Concluída';
+    const patch = { status: novoStatus };
+
+    Object.assign(patch, contagensDaAuditoria(setor, perguntas));
 
     await spPatch(LISTS.formulario, currentAuditoria.ID, patch);
+    currentAuditoria.status = novoStatus;
+    marcarSuja(false);
+    atualizarAvisoStatus();
     showToast('Auditoria salva com sucesso!');
-    navigate('relacaoAuditorias');
+    navigate(sair);
   } catch (e) {
     showToast('Erro ao salvar: ' + e.message);
   } finally {
@@ -3016,6 +3107,8 @@ async function initEditarAuditoria(aud) {
   document.getElementById('eaStatus').value = aud.status?.Value || aud.status || 'Criada';
 
   _perguntasView = { tabs: 'sensoTabsEdit', list: 'perguntasListEdit', edit: true };
+  _auditoriaSuja = false;
+  try { _auditoriaSuja = sessionStorage.getItem('app5s_suja') === String(aud.ID); } catch (e) {}
   await carregarPerguntas(aud.ID);
 }
 
@@ -3024,24 +3117,41 @@ async function salvarEdicaoAuditoria() {
   showLoading(true);
   try {
     await aguardarGravacoes();
-    if (document.getElementById('eaStatus').value === 'Concluída') {
+    const status = document.getElementById('eaStatus').value;
+    const patch = { auditor: document.getElementById('eaAuditor').value, status };
+    if (status === 'Concluída') {
       const perguntas = await spGet(LISTS.auditoria, `id_formulario_auditoria eq '${currentAuditoria.ID}'`);
+      if (!perguntas.length) { alert('Esta auditoria ainda não tem perguntas.'); return; }
       const falta = textoFaltaResponder(perguntas);
       if (falta) { alert(falta + '\n\nResponda todas as perguntas antes de marcar como Concluída.'); return; }
       const faltaLocal = textoFaltaLocal(perguntas);
       if (faltaLocal) { alert(faltaLocal); return; }
+      // As contagens que o ranking usa são recalculadas a partir das respostas atuais
+      Object.assign(patch, contagensDaAuditoria(currentAuditoria.setor, perguntas));
     }
-    await spPatch(LISTS.formulario, currentAuditoria.ID, {
-      auditor: document.getElementById('eaAuditor').value,
-      status: document.getElementById('eaStatus').value,
-    });
-    showToast('Auditoria atualizada!');
+    await spPatch(LISTS.formulario, currentAuditoria.ID, patch);
+    currentAuditoria.status = status;
+    if (status === 'Concluída') marcarSuja(false);
+    showToast(MODO_TESTE ? 'Modo teste: nada foi gravado.' :
+      (status === 'Concluída' ? 'Auditoria atualizada e contagens recalculadas!' : 'Auditoria atualizada!'));
     navigate('relacaoAuditorias');
   } catch (e) {
     showToast('Erro: ' + e.message);
   } finally {
     showLoading(false);
   }
+}
+
+// 🔙 da tela de editar: se a auditoria é Concluída e alguma resposta mudou, as alterações
+// precisam ser salvas (é o Salvar que atualiza as contagens do ranking).
+async function sairDaEdicao() {
+  const concluida = document.getElementById('eaStatus').value === 'Concluída';
+  if (_auditoriaSuja && concluida) {
+    if (!confirm('Você mudou respostas desta auditoria.\n\nPara atualizar o ranking, as alterações precisam ser salvas.\n\nOK = salvar e sair\nCancelar = continuar editando')) return;
+    await salvarEdicaoAuditoria();     // vai para a lista se der certo; se faltar algo, fica na tela
+    return;
+  }
+  navigate('relacaoAuditorias');
 }
 
 // ===========================================================
